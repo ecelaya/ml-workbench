@@ -16,7 +16,9 @@ export const METRIC_INFO: Record<string, { label: string; explanation: string }>
 };
 export function formatMetric(name: string, value: number): string {
   const digits = name === 'accuracy' ? 2 : 4;
-  return (name === 'accuracy' ? value * 100 : value).toLocaleString('es-ES', { minimumFractionDigits: digits, maximumFractionDigits: digits }) + (name === 'accuracy' ? ' %' : '');
+  const scaled = name === 'accuracy' ? value * 100 : value;
+  // Avoid «-0,0000» when a tiny negative rounds to zero.
+  return (Math.abs(scaled) < .5 * 10 ** -digits ? 0 : scaled).toLocaleString('es-ES', { minimumFractionDigits: digits, maximumFractionDigits: digits }) + (name === 'accuracy' ? ' %' : '');
 }
 export function visibleMetrics(result: Pick<ExperimentResult, 'task_type' | 'metrics'>) {
   const names = result.task_type === 'regression' ? ['mae', 'rmse', 'r2'] : result.task_type === 'binary' ? ['accuracy', 'precision_positive', 'recall_positive', 'f1_positive', 'precision_macro', 'recall_macro', 'f1_macro', 'sensitivity', 'specificity', 'roc_auc'] : ['accuracy', 'precision_macro', 'recall_macro', 'f1_macro'];

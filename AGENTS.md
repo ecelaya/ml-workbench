@@ -51,6 +51,7 @@ py -3.12 -m venv .venv-local
 | Entrenamiento, CV y métricas | `backend/app/training.py`, `comparison.py`, `evaluation.py` |
 | Sesiones con test reservado | `backend/app/sessions.py` |
 | Límites configurables | `backend/app/config.py` |
+| Modelo de referencia y desbalanceo | `backend/app/baseline.py`, `frontend/src/lib/baseline.ts` |
 | Límite de uso por cliente | `backend/app/client_budget.py` |
 
 Detalle de diseño: `backend/COMPARISONS.md`, `GENERALIZATION.md` y `RESOURCES.md`.
@@ -79,7 +80,7 @@ Detalle de diseño: `backend/COMPARISONS.md`, `GENERALIZATION.md` y `RESOURCES.m
 
 # Estado conocido (auditoría 2026-12-23)
 
-Base: typecheck y build correctos, 100 tests de frontend y 129 de backend en verde tras las correcciones. Los fallos siguientes no están cubiertos por ellos. «Reproducido» = observado con API o navegador reales; «código» = deducido al leerlo.
+Base: typecheck y build correctos, 103 tests de frontend y 132 de backend en verde tras las correcciones. Los fallos siguientes no están cubiertos por ellos. «Reproducido» = observado con API o navegador reales; «código» = deducido al leerlo.
 
 ## Corregido el 2026-12-23
 
@@ -124,7 +125,7 @@ Todos los P0 (cupo de sesiones de CV, pérdida del resultado final, reintento tr
 
 1. **Estabilizar:** comprobar la CI en su primera ejecución y añadir tests de extremo a extremo.
 2. **Medir** en Render si la CV con Random Forest cabe en 60 s; no está comprobado.
-3. **Evaluación más útil:** modelo de referencia (Dummy), aviso de desbalanceo y `class_weight`, curvas ROC y precision-recall, e importancia de variables por permutación. Con 5 % de positivos y datos aleatorios la app muestra 95 % de accuracy sin ningún aviso.
+3. **Evaluación más útil:** `class_weight` como opción para clases desbalanceadas, curvas ROC y precision-recall, e importancia de variables por permutación. La referencia (`baseline.py`) y el aviso de desbalanceo ya existen.
 4. **Cerrar el ciclo:** exportar informe y configuración, descargar el pipeline y predecir sobre un CSV nuevo. Sin esto el modelo entrenado no se puede usar.
 5. **Más datos reales:** coma decimal y fechas `DD/MM/AAAA` (hoy son texto y se codifican como categorías), marcadores de ausencia configurables, variables derivadas de fechas y Excel.
 6. **Modelado:** pocos hiperparámetros editables, gradient boosting, y validación temporal o por grupos.

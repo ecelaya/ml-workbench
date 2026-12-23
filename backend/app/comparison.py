@@ -11,6 +11,7 @@ import numpy as np
 from sklearn.model_selection import KFold, StratifiedKFold, cross_validate
 from sklearn.pipeline import Pipeline
 
+from .baseline import baseline_metrics, describe_baseline, fit_baseline
 from .evaluation import evaluate
 from .preprocessing import build_preprocessor
 from .schemas import ComparisonConfig, ExperimentConfig
@@ -120,9 +121,15 @@ def compare_models(path: Path, settings: ComparisonConfig, directory: Path, retu
                         'training_seconds': sum(fold['training_seconds'] for fold in scores)})
         if return_train_score:
             results[-1]['train_metrics'] = aggregate([{'metrics': fold['train_metrics']} for fold in scores], metrics)
+    # Same folds and train-only fit as the candidates; it never enters the ranking.
+    try:
+        baseline_folds = [{'metrics': baseline_metrics(y.iloc[train], X.iloc[valid], y.iloc[valid], cfg.task, positive, undefined_nan=True)} for train, valid in folds]
+        baseline = {**describe_baseline(fit_baseline(y, cfg.task), cfg.task), 'metrics': aggregate(baseline_folds, metrics)}
+    except (ValueError, OverflowError, FloatingPointError) as exc:
+        raise DataError('No se pudo calcular la referencia. Revisa las magnitudes del objetivo.') from exc
     ranked, best = rank_models(results, primary, settings.folds)
     return {'api_version': '0.4.0', 'evaluation_scope': 'cross_validation', 'primary_metric': primary,
-            'metric_names': metrics, 'models': ranked, 'best_model': best, 'folds': settings.folds,
+            'metric_names': metrics, 'models': ranked, 'best_model': best, 'baseline': baseline, 'folds': settings.folds,
             'splitter': type(cv).__name__, 'seed': cfg.seed, 'sizes': sizes,
             'duration_seconds': time.perf_counter() - started,
             'warnings': reserved['warnings'], 'std_convention': 'Muestral (ddof=1), descriptiva; no es un intervalo de confianza.'}

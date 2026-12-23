@@ -12,6 +12,7 @@ from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
+from .baseline import baseline_metrics, describe_baseline, fit_baseline
 from .evaluation import evaluate
 from .preprocessing import build_preprocessor, fitted_pipeline_summary
 from .schemas import ExperimentConfig
@@ -57,6 +58,8 @@ def train_experiment(content: bytes | Path, config: ExperimentConfig, reserved_s
             training_seconds = time.perf_counter() - fit_start
             evaluation = evaluate(pipeline, split.X_test, split.y_test, config.task, config.positive_class)
             train_evaluation = evaluate(pipeline, split.X_train, split.y_train, config.task, config.positive_class)
+            baseline = {**describe_baseline(fit_baseline(split.y_train, config.task), config.task),
+                        'metrics': baseline_metrics(split.y_train, split.X_test, split.y_test, config.task, config.positive_class)}
             summary, summary_notes = fitted_pipeline_summary(preprocessor, split.X_test, config, excluded_target)
             if summary['feature_count'] != pipeline.named_steps['model'].n_features_in_:
                 raise DataError('El resumen de características no coincide con el estimador ajustado.')
@@ -75,6 +78,7 @@ def train_experiment(content: bytes | Path, config: ExperimentConfig, reserved_s
         'sizes': sizes,
         'stratified': split.stratified, 'duration_seconds': time.perf_counter() - start,
         'training_seconds': training_seconds, 'pipeline_summary': summary,
+        'baseline': baseline,
         'train_metrics': train_evaluation['metrics'], 'train_warnings': train_evaluation['warnings'],
         'library_versions': {'scikit-learn': sklearn.__version__, 'scipy': scipy.__version__, 'numpy': np.__version__},
         'evaluation_scope': 'test', **{k: v for k, v in evaluation.items() if k != 'warnings'},

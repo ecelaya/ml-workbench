@@ -30,3 +30,4 @@
 .comparison-hover-tooltip{position:fixed;z-index:10000;pointer-events:none;max-width:min(280px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto}
 
 .generalization-chart{height:300px;padding:0 12px 12px;min-width:0}@media(max-width:500px){.generalization-chart{height:280px;padding:0 2px 8px}}
+.baseline-notice{margin:0 20px 16px}@media(max-width:700px){.baseline-notice{margin:0 16px 14px}}
