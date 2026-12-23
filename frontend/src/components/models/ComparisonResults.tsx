@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { availableChartMetrics } from '../../lib/comparisonCharts';
+import { baselineName, baselineObservation } from '../../lib/baseline';
 import { ComparisonChart } from './ComparisonChart';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { ComparisonResult } from '../../types/comparison';
@@ -19,11 +20,15 @@ export function ComparisonResults({ result, selected, onSelected, onEvaluate, bu
   const metrics = availableChartMetrics(result);
   const metric = metrics.includes(requestedMetric) ? requestedMetric : metrics[0] ?? result.primary_metric;
   const folds = [1, 2, 3].map((fold, i) => ({ fold: `Fold ${fold}`, ...Object.fromEntries(result.models.map(m => [m.model, m.folds[i]?.metrics[metric] ?? null])) }));
+  const best = result.models.find(m => m.model === result.best_model)?.metrics[result.primary_metric], reference = result.baseline?.metrics[result.primary_metric];
+  const observation = best && reference?.valid_folds === result.folds ? baselineObservation(result.primary_metric, best.mean, reference.mean) : null;
   return <>
     <Panel title="Resultados de validación cruzada" detail={`Solo train: ${result.sizes.train} registros. Test reservado: ${result.sizes.test}. ${result.splitter}, shuffle, semilla ${result.seed}.`}>
       {positiveClass && <Note>Clase positiva compartida con Modelos: {classLabel(positiveClass, classLabels)}. Se utiliza en las métricas positivas y ROC-AUC.</Note>}
       <Note>Orden por {label(result.primary_metric)} ({minimizeMetric(result.primary_metric) ? 'menor' : 'mayor'} es mejor). {result.best_model ? `Mejor media de CV: ${name(result.best_model)}.` : 'Ningún candidato tiene la métrica principal definida en todos los folds.'} Esto no demuestra superioridad estadística.</Note>
-      <Table headers={['Modelo', ...result.metric_names.map(key => <span className="metric-label" key={key}>{label(key)}<InfoTooltip title={label(key)} explanation={METRIC_INFO[key]?.explanation.replace(/test/g, 'validación del fold') ?? 'Métrica por fold.'}/></span>), 'Fit total (s)']} rows={result.models.map(m => [name(m.model), ...result.metric_names.map(key => { const stat = m.metrics[key]; return stat ? `${formatMetric(key, stat.mean)} ± ${formatMetric(key, stat.std)} (${stat.valid_folds}/3)` : '—'; }), m.training_seconds.toFixed(2)])}/>
+      {observation && !observation.beats && <div className="model-notice baseline-notice">Ningún candidato supera a la referencia en la métrica principal. {observation.text}</div>}
+      <Table headers={['Modelo', ...result.metric_names.map(key => <span className="metric-label" key={key}>{label(key)}<InfoTooltip title={label(key)} explanation={METRIC_INFO[key]?.explanation.replace(/test/g, 'validación del fold') ?? 'Métrica por fold.'}/></span>), 'Fit total (s)']} rows={[...result.models.map(m => [name(m.model), ...result.metric_names.map(key => { const stat = m.metrics[key]; return stat ? `${formatMetric(key, stat.mean)} ± ${formatMetric(key, stat.std)} (${stat.valid_folds}/3)` : '—'; }), m.training_seconds.toFixed(2)]), ...(result.baseline ? [['Referencia', ...result.metric_names.map(key => { const stat = result.baseline!.metrics[key]; return stat ? `${formatMetric(key, stat.mean)} ± ${formatMetric(key, stat.std)} (${stat.valid_folds}/3)` : '—'; }), '—']] : [])]}/>
+      {result.baseline && <Note>Referencia: {baselineName(result.baseline, classLabels)}, sin usar los predictores. No participa en el orden ni se puede elegir; sirve como mínimo exigible.</Note>}
       <Note>Media ± desviación estándar entre folds. {result.std_convention} Los recuentos indican folds válidos; las medias parciales no optan al mejor modelo. Accuracy y su desviación se expresan en porcentaje y puntos porcentuales, respectivamente.</Note>
       {result.warnings.map(w => <Note key={w}>{w}</Note>)}
     </Panel>

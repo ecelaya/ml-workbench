@@ -27,7 +27,10 @@ export interface PipelineSummary {
   transformations: { variable: string; role: StatisticalRole; imputation: string; imputation_value: string | number | null; encoding: string; scaling: string; ordinal_categories: string[] | null; unknown_test_values: number }[];
   feature_count: number; feature_names: string[]; excluded_target: number;
 }
+export interface Baseline<M> { strategy: 'majority_class' | 'train_mean'; value: string | number; metrics: Record<string, M> }
 export interface ExperimentResult {
+  /** Absent in older backends. */
+  baseline?: Baseline<number | null>;
   api_version: '0.3.1';
   config: ExperimentConfig;
   model_parameters: Record<string, unknown>;
