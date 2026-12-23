@@ -51,6 +51,7 @@ py -3.12 -m venv .venv-local
 | Entrenamiento, CV y métricas | `backend/app/training.py`, `comparison.py`, `evaluation.py` |
 | Sesiones con test reservado | `backend/app/sessions.py` |
 | Límites configurables | `backend/app/config.py` |
+| Límite de uso por cliente | `backend/app/client_budget.py` |
 
 Detalle de diseño: `backend/COMPARISONS.md`, `GENERALIZATION.md` y `RESOURCES.md`.
 
@@ -78,11 +79,11 @@ Detalle de diseño: `backend/COMPARISONS.md`, `GENERALIZATION.md` y `RESOURCES.m
 
 # Estado conocido (auditoría 2026-12-23)
 
-Base: typecheck y build correctos, 99 tests de frontend y 126 de backend en verde tras las correcciones. Los fallos siguientes no están cubiertos por ellos. «Reproducido» = observado con API o navegador reales; «código» = deducido al leerlo.
+Base: typecheck y build correctos, 100 tests de frontend y 129 de backend en verde tras las correcciones. Los fallos siguientes no están cubiertos por ellos. «Reproducido» = observado con API o navegador reales; «código» = deducido al leerlo.
 
 ## Corregido el 2026-12-23
 
-Todos los P0 (cupo de sesiones de CV, pérdida del resultado final, reintento tras 429, espacios en CSV y dependencias vulnerables) y, de los P1, el bloqueo al cambiar de rol, los predictores por defecto casi únicos, los trabajos huérfanos, las filas vacías, el envío de columnas no usadas y la navegación. Decisiones que conviene conservar:
+Todos los P0 (cupo de sesiones de CV, pérdida del resultado final, reintento tras 429, espacios en CSV y dependencias vulnerables) y los P1: el bloqueo al cambiar de rol, los predictores por defecto casi únicos, los trabajos huérfanos, las filas vacías, el envío de columnas no usadas, la navegación, el aviso de test compartido, el tamaño máximo y los límites por cliente. Decisiones que conviene conservar:
 
 - El resultado se invalida solo cuando cambia la configuración (`evaluationSignature`), nunca al navegar entre pasos.
 - La evaluación final se puede reintentar tras 429, 408 o falta de respuesta (`canRetryFinal`); el servidor es quien garantiza el uso único con 409.
@@ -95,19 +96,18 @@ Todos los P0 (cupo de sesiones de CV, pérdida del resultado final, reintento tr
 - Del navegador solo salen el objetivo y los predictores activos, también en `roles` (`transmittedColumns`, `transmittedConfig`). Todo envío nuevo debe pasar por ahí.
 - La sección activa se deriva de la URL (`navigation.ts`): para cambiarla se cambia el hash, no el estado.
 - Con un dataset cargado, el navegador pide confirmación antes de recargar o cerrar, porque los datos solo están en memoria.
+- El aviso de test consultado vive en `App.tsx` y es común a Modelos y Comparaciones.
+- `MAX_CELLS` (cliente) refleja el valor por defecto de `ML_MAX_INPUT_CELLS`: si cambias uno, cambia el otro.
+- Los límites por cliente (`client_budget.py`) solo confían en una cabecera que la plataforma sobrescriba; nunca en `X-Forwarded-For`.
+- La CI (`.github/workflows/ci.yml`) es la primera ejecución en Linux: ahí se activan la supervisión de memoria y la limpieza de carpetas, que en Windows no se prueban.
 - `starlette` está fijado en `requirements.txt`: súbelo junto con `fastapi` y comprueba `admission.py`.
 
-## P1: funcionamiento incorrecto o engañoso
-
-- [ ] **El aviso de test consultado no se comparte** entre Modelos y Comparaciones (reproducido), aunque con la misma configuración de split usan el mismo test.
-- [ ] **Límites incoherentes** (código): el EDA admite 100.000 × 200 y el backend 2 millones de celdas. Avisar antes de entrenar.
-- [ ] **Sin control de abuso en la API** (código): pública, sin límite por cliente y con un solo trabajo simultáneo.
 
 ## P2: calidad
 
 - [ ] Accesibilidad: en el EDA, 85 de 120 textos miden menos de 12 px y 69 tienen contraste inferior a 4,5:1. Las pestañas no responden a las flechas.
 - [ ] Documentación: falta `frontend/.env.example`, enlazado desde los README; hay caracteres `?` en lugar de tildes al final de `README.md`; el README dice que no hay cross-validation (sección v0.3.1), pero sí la hay.
-- [ ] Sin CI ni tests de componentes o de extremo a extremo.
+- [ ] Sin tests de componentes o de extremo a extremo.
 - [ ] `ModelsWorkbench` se monta dos veces y recalcula `targetSummary` sobre todas las filas en cada render, incluso inactivo. Memoizar.
 - [ ] Starlette marca como obsoleto usar `httpx` en `TestClient`; recomienda `httpx2`.
 - [ ] Recharts avisa en consola de gráficos con tamaño 0 al ocultar secciones.
@@ -122,8 +122,8 @@ Todos los P0 (cupo de sesiones de CV, pérdida del resultado final, reintento tr
 
 ## Próximos pasos
 
-1. **Estabilizar:** CI (typecheck, tests, build, pytest y auditoría de dependencias).
-2. **Corregir P1** y medir en Render si la CV con Random Forest cabe en 60 s; no está comprobado.
+1. **Estabilizar:** comprobar la CI en su primera ejecución y añadir tests de extremo a extremo.
+2. **Medir** en Render si la CV con Random Forest cabe en 60 s; no está comprobado.
 3. **Evaluación más útil:** modelo de referencia (Dummy), aviso de desbalanceo y `class_weight`, curvas ROC y precision-recall, e importancia de variables por permutación. Con 5 % de positivos y datos aleatorios la app muestra 95 % de accuracy sin ningún aviso.
 4. **Cerrar el ciclo:** exportar informe y configuración, descargar el pipeline y predecir sobre un CSV nuevo. Sin esto el modelo entrenado no se puede usar.
 5. **Más datos reales:** coma decimal y fechas `DD/MM/AAAA` (hoy son texto y se codifican como categorías), marcadores de ausencia configurables, variables derivadas de fechas y Excel.

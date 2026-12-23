@@ -3,6 +3,8 @@ import type { ColumnProfile, Dataset, StatisticalRole } from '../types/dataset';
 import type { ExperimentConfig, ExperimentResult, ModelId, PreprocessingConfig, Task, VariablePreprocessing } from '../types/experiment';
 import { isMissing, MAX_BYTES } from './csv';
 import { numericValue } from './statistics';
+/** Default server budget (ML_MAX_INPUT_CELLS). The API remains the authority. */
+export const MAX_CELLS = 2_000_000;
 /** The server answered with an explicit rejection; other errors never got a valid answer. */
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); this.name = 'ApiError'; }
@@ -73,6 +75,8 @@ export function validateExperiment(dataset: Dataset, config: ExperimentConfig): 
   if (!MODELS.some(model => model.id === config.model && model.task === config.task)) errors.push('El modelo no es compatible con el problema.');
   const classes = targetSummary(dataset, config.target, config.test_size, config.task).counts;
   if (config.positive_class != null && (config.task !== 'classification' || classes.size !== 2 || !classes.has(config.positive_class))) errors.push('La clase positiva debe pertenecer al objetivo binario.');
+  const columns = transmittedColumns(dataset, config).length, cells = dataset.rows.length * columns;
+  if (cells > MAX_CELLS) errors.push(`Demasiados datos para entrenar: ${dataset.rows.length.toLocaleString('es-ES')} filas × ${columns} columnas superan el máximo de ${MAX_CELLS.toLocaleString('es-ES')} celdas. Deja como máximo ${Math.floor(MAX_CELLS / dataset.rows.length) - 1} predictores o usa menos filas.`);
   for (const name of config.predictors) {
     const settings = config.preprocessing.variables?.[name];
     if (settings?.encoding === 'ordinal') {

@@ -19,8 +19,8 @@ import { PreprocessingStep } from './models/PreprocessingStep';
 import { ExperimentResults } from './models/ExperimentResults';
 import { Note, Panel } from './eda/Shared';
 import { SummaryCards } from './models/SummaryCards';
-interface Props { classSelections: Readonly<Record<string, string>>; onPositiveClassChange: (target: string, value: string) => void; sampleMetadata?: SampleDataset; comparison?: boolean; dataset: Dataset | null; active: boolean; suggestedTarget?: string; suggestedTask?: Task; suggestedTargetUnits?: string; excludedPredictors?: readonly string[]; onRole: (index: number, role: StatisticalRole) => void; onExplore: () => void }
-export function ModelsWorkbench({ classSelections, onPositiveClassChange, sampleMetadata, comparison = false, dataset, active, suggestedTarget, suggestedTask, suggestedTargetUnits, excludedPredictors, onRole, onExplore }: Props) {
+interface Props { testConsulted: boolean; onTestConsulted: () => void; classSelections: Readonly<Record<string, string>>; onPositiveClassChange: (target: string, value: string) => void; sampleMetadata?: SampleDataset; comparison?: boolean; dataset: Dataset | null; active: boolean; suggestedTarget?: string; suggestedTask?: Task; suggestedTargetUnits?: string; excludedPredictors?: readonly string[]; onRole: (index: number, role: StatisticalRole) => void; onExplore: () => void }
+export function ModelsWorkbench({ testConsulted, onTestConsulted, classSelections, onPositiveClassChange, sampleMetadata, comparison = false, dataset, active, suggestedTarget, suggestedTask, suggestedTargetUnits, excludedPredictors, onRole, onExplore }: Props) {
   const initialTarget = suggestedTarget ?? dataset?.columns.filter(c => c.role !== 'Identificador').at(-1)?.name ?? '';
   const [target, setTarget] = useState(initialTarget);
   const classMetadata = useMemo(() => resolveClassMetadata(dataset, target, sampleMetadata, classSelections), [dataset, target, sampleMetadata, classSelections]);
@@ -39,7 +39,6 @@ export function ModelsWorkbench({ classSelections, onPositiveClassChange, sample
   const [primaryMetric, setPrimaryMetric] = useState('');
   const [cvResult, setCvResult] = useState<ComparisonResult | null>(null);
   const [selectedCandidate, setSelectedCandidate] = useState<ModelId | ''>('');
-  const [testConsulted, setTestConsulted] = useState(false);
   const [finalAttempted, setFinalAttempted] = useState(false);
   const [cancelled, setCancelled] = useState('');
   useEffect(() => { setCandidates(MODELS.filter(m => m.task === task).slice(0, 2).map(m => m.id)); }, [task]);
@@ -96,12 +95,15 @@ export function ModelsWorkbench({ classSelections, onPositiveClassChange, sample
         lastSession.current = response.session_token;
         if (request.current === controller && !controller.signal.aborted) { setCvResult(response); setFinalAttempted(false); setSelectedCandidate(comparison ? '' : config.model); }
       } else {
-        setTestConsulted(true);
         const response = await runExperiment(apiUrl, dataset, config, controller.signal);
+        onTestConsulted();
         if (request.current === controller && !controller.signal.aborted) setResult(response);
       }
     }
-    catch (err) { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'El entrenamiento falló.'); }
+    catch (err) {
+      if (!comparison && method === 'simple' && !rejectedBeforeTest(err)) onTestConsulted();
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'El entrenamiento falló.');
+    }
     finally { if (request.current === controller) { request.current = null; setTraining(false); } }
   }
   async function evaluateFinal() {
@@ -110,10 +112,10 @@ export function ModelsWorkbench({ classSelections, onPositiveClassChange, sample
     setFinalAttempted(true); setTraining(true); setError(''); setCancelled('');
     try {
       const response = await evaluateComparison(apiUrl, cvResult.session_token, selectedCandidate, controller.signal);
-      setTestConsulted(true);
+      onTestConsulted();
       if (request.current === controller && !controller.signal.aborted) setResult(response);
     } catch (err) {
-      if (!rejectedBeforeTest(err)) setTestConsulted(true);
+      if (!rejectedBeforeTest(err)) onTestConsulted();
       if (!controller.signal.aborted) { setFinalAttempted(!canRetryFinal(err)); setError(err instanceof Error ? err.message : 'No se pudo evaluar test.'); }
     }
     finally { if (request.current === controller) { request.current = null; setTraining(false); } }
@@ -132,7 +134,7 @@ export function ModelsWorkbench({ classSelections, onPositiveClassChange, sample
     </fieldset>
     {errors.length > 0 && <div className="model-notice" role="status">{errors.map(message => <p key={message}>{message}</p>)}</div>}
     <div className="model-navigation"><button className="eda-action" disabled={step === 0 || training} onClick={() => { setStep(s => s - 1); setError(''); }}>Anterior</button>{step < 3 ? <button className="primary" disabled={training || errors.length > 0} onClick={() => setStep(s => s + 1)}>Siguiente →</button> : <button className="primary" disabled={training || errors.length > 0 || !apiUrl} onClick={() => void train()}>{training ? 'Ejecutando…' : comparison ? 'Ejecutar comparación CV' : method === 'cv' ? 'Ejecutar CV sobre train' : 'Entrenar y evaluar en test'}</button>}</div>
-    {testConsulted && <div className="model-notice" role="status">Este dataset ya ha tenido una consulta o intento de consulta de test. Cambiar candidatos, métrica o preprocesamiento invalida el resultado anterior, pero no convierte ese mismo test en evidencia independiente. Esta advertencia se conserva durante la sesión del dataset.</div>}
+    {testConsulted && <div className="model-notice" role="status">Este dataset ya ha tenido una consulta o intento de consulta de test. Cambiar candidatos, métrica o preprocesamiento invalida el resultado anterior, pero no convierte ese mismo test en evidencia independiente. Esta advertencia es común a Modelos y Comparaciones mientras el dataset siga cargado.</div>}
     {training && <div className="model-notice" role="status" aria-live="polite">{comparison || method === 'cv' ? 'Operación en curso: CV secuencial o evaluación final confirmada, bajo el presupuesto global del servidor…' : 'Entrenamiento en curso: enviando las columnas seleccionadas, ajustando el pipeline con train y evaluando en test…'} <button className="eda-action" onClick={cancel}>Cancelar</button></div>}
     {cancelled && <div className="model-notice" role="status">{cancelled}</div>}
     {error && <div className="error" role="alert">{error}</div>}

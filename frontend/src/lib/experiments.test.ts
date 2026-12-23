@@ -117,3 +117,13 @@ test('no propone texto casi único como predictor, pero sí categorías y númer
   const small = { ...dataset, rows: rows.slice(0, 10), columns: profile(headers, rows.slice(0, 10)) };
   assert.ok(defaultPredictors(small, 'y').includes('nombre'));
 });
+test('avisa antes de enviar si las columnas utilizadas superan el presupuesto de celdas', () => {
+  const headers = ['y', ...Array.from({ length: 30 }, (_, i) => `x${i}`)];
+  const sample = Array.from({ length: 40 }, (_, i) => headers.map((_h, j) => String(j ? (i * j) % 7 + .5 : i % 2)));
+  const columns = profile(headers, sample), rows = Array.from({ length: 80_000 }, (_, i) => sample[i % 40]!);
+  const dataset: Dataset = { name: 'big.csv', bytes: 1, headers, rows, columns, missing: 0, delimiter: ',' };
+  const settings = { ...config(dataset), target: 'y', predictors: headers.slice(1), preprocessing: { ...config(fixture()).preprocessing, variables: undefined } };
+  const errors = validateExperiment(dataset, settings);
+  assert.equal(errors.length, 1); assert.match(errors[0]!, /como máximo 24 predictores/);
+  assert.deepEqual(validateExperiment(dataset, { ...settings, predictors: headers.slice(1, 25) }), []);
+});

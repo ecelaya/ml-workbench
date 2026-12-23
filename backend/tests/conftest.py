@@ -1,8 +1,14 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.client_budget import client_budget
 from app.main import app
 from app.schemas import ExperimentConfig
+
+
+@pytest.fixture(autouse=True)
+def fresh_client_budget():
+    client_budget.jobs.clear()
 
 
 @pytest.fixture
