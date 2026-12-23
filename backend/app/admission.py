@@ -37,10 +37,15 @@ class AdmissionMiddleware:
             if length > config.MAX_REQUEST_BYTES:
                 raise RequestLimit('La petición supera el tamaño máximo permitido.')
             received = 0
+            complete = False
             deadline = time.monotonic() + config.UPLOAD_TIMEOUT_SECONDS
 
             async def limited_receive():
-                nonlocal received, rejection
+                nonlocal received, rejection, complete
+                # The upload deadline ends with the body. Afterwards the only
+                # possible message is a disconnect, awaited while training.
+                if complete:
+                    return await receive()
                 try:
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
@@ -50,6 +55,7 @@ class AdmissionMiddleware:
                     rejection = 408
                     raise RequestLimit('La carga superó el tiempo máximo permitido.')
                 received += len(message.get('body', b''))
+                complete = message['type'] == 'http.disconnect' or not message.get('more_body', False)
                 if received > config.MAX_REQUEST_BYTES:
                     rejection = 413
                     raise RequestLimit('La petición supera el tamaño máximo permitido.')

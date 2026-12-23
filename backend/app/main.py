@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .config import MAX_BYTES, MAX_CONFIG_CHARS
 from .admission import AdmissionMiddleware, training_lock
 from .errors import ExecutionError
-from .execution import run_training, run_job
+from .execution import run_training, run_job, while_connected
 from .sessions import sessions, digest
 
 @asynccontextmanager
@@ -62,7 +62,7 @@ async def save_upload(file, path):
 
 
 @app.post('/api/experiments')
-async def experiment(file: UploadFile = File(...), config: str = Form(..., max_length=MAX_CONFIG_CHARS)):
+async def experiment(request: Request, file: UploadFile = File(...), config: str = Form(..., max_length=MAX_CONFIG_CHARS)):
     try:
         settings = ExperimentConfig.model_validate_json(config)
     except ValidationError as exc:
@@ -72,7 +72,7 @@ async def experiment(file: UploadFile = File(...), config: str = Form(..., max_l
             directory = Path(temporary)
             path = directory / 'dataset.csv'
             await save_upload(file, path)
-            return await run_training(path, settings, directory)
+            return await while_connected(request.receive, run_training(path, settings, directory))
     except ExecutionError as exc:
         raise HTTPException(exc.status, detail=str(exc)) from exc
     except HTTPException:
@@ -85,16 +85,16 @@ async def experiment(file: UploadFile = File(...), config: str = Form(..., max_l
 
 
 @app.post('/api/comparisons')
-async def comparison(file: UploadFile = File(...), config: str = Form(..., max_length=MAX_CONFIG_CHARS), previous_token: str | None = Form(None, max_length=64)):
-    return await run_cv_upload(file, config, previous_token=previous_token)
+async def comparison(request: Request, file: UploadFile = File(...), config: str = Form(..., max_length=MAX_CONFIG_CHARS), previous_token: str | None = Form(None, max_length=64)):
+    return await run_cv_upload(request, file, config, previous_token=previous_token)
 
 
 @app.post('/api/experiments/cv')
-async def model_cv(file: UploadFile = File(...), config: str = Form(..., max_length=MAX_CONFIG_CHARS), previous_token: str | None = Form(None, max_length=64)):
-    return await run_cv_upload(file, config, single_model=True, previous_token=previous_token)
+async def model_cv(request: Request, file: UploadFile = File(...), config: str = Form(..., max_length=MAX_CONFIG_CHARS), previous_token: str | None = Form(None, max_length=64)):
+    return await run_cv_upload(request, file, config, single_model=True, previous_token=previous_token)
 
 
-async def run_cv_upload(file, config, single_model=False, previous_token=None):
+async def run_cv_upload(request, file, config, single_model=False, previous_token=None):
     token = None
     success = False
     try:
@@ -104,7 +104,7 @@ async def run_cv_upload(file, config, single_model=False, previous_token=None):
         await save_upload(file, path)
         sessions.check_budget()
         checksum = await run_in_threadpool(digest, path)
-        result = await run_job(path, settings, directory, mode='model_cv' if single_model else 'compare')
+        result = await while_connected(request.receive, run_job(path, settings, directory, mode='model_cv' if single_model else 'compare'))
         sessions.check_budget()
         entry = sessions.entries[token]
         entry.update(settings=settings, digest=checksum,
@@ -134,7 +134,7 @@ class FinalSelection(BaseModel):
 
 
 @app.post('/api/comparisons/evaluate')
-async def final_evaluation(selection: FinalSelection):
+async def final_evaluation(request: Request, selection: FinalSelection):
     entry = None
     try:
         entry, directory = sessions.get(selection.token)
@@ -147,7 +147,7 @@ async def final_evaluation(selection: FinalSelection):
             raise ExecutionError(409, 'Los datos o la partición reservados han cambiado. Inicia una nueva comparación.')
         entry.update(used=True, active=True)
         (directory / 'selection.txt').write_text(selection.model, encoding='utf-8')
-        return await run_job(directory / 'dataset.csv', entry['settings'], directory, mode='final')
+        return await while_connected(request.receive, run_job(directory / 'dataset.csv', entry['settings'], directory, mode='final'))
     except ExecutionError as exc:
         raise HTTPException(exc.status, detail=str(exc)) from exc
     except Exception as exc:

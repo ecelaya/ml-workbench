@@ -1,6 +1,6 @@
 import Papa from 'papaparse';
-import type { Dataset, StatisticalRole } from '../types/dataset';
-import type { ExperimentConfig, ExperimentResult, ModelId, Task } from '../types/experiment';
+import type { ColumnProfile, Dataset, StatisticalRole } from '../types/dataset';
+import type { ExperimentConfig, ExperimentResult, ModelId, PreprocessingConfig, Task, VariablePreprocessing } from '../types/experiment';
 import { isMissing, MAX_BYTES } from './csv';
 import { numericValue } from './statistics';
 /** The server answered with an explicit rejection; other errors never got a valid answer. */
@@ -18,8 +18,29 @@ export const MODELS: { id: ModelId; name: string; task: Task }[] = [
 export const suggestTask = (role?: StatisticalRole): Task => role === 'Numérica' ? 'regression' : 'classification';
 export const defaultModel = (task: Task): ModelId => task === 'classification' ? 'logistic_regression' : 'linear_regression';
 export const activePredictors = (config: ExperimentConfig) => config.predictors.filter(name => config.preprocessing.variables?.[name]?.encoding !== 'exclude');
+/** Settings that no longer fit a variable's role are ignored; exclusions always apply. */
+export function compatiblePreprocessing(value: PreprocessingConfig, roles: Readonly<Record<string, StatisticalRole>>, names?: readonly string[]): PreprocessingConfig {
+  if (!value.variables) return value;
+  const variables = Object.entries(value.variables).flatMap(([name, settings]): [string, VariablePreprocessing][] => {
+    const role = roles[name];
+    if (!role || names && !names.includes(name)) return [];
+    const { encoding, numeric_imputation, scaling, categorical_imputation, ordinal_categories } = settings;
+    const ordinal = role === 'Categórica ordinal';
+    const kept: VariablePreprocessing = role === 'Numérica'
+      ? { encoding: encoding === 'exclude' ? encoding : undefined, numeric_imputation, scaling }
+      : { encoding: encoding === 'ordinal' && !ordinal ? undefined : encoding, categorical_imputation, ordinal_categories: ordinal ? ordinal_categories : undefined };
+    const defined = Object.fromEntries(Object.entries(kept).filter(([, setting]) => setting !== undefined)) as VariablePreprocessing;
+    return Object.keys(defined).length ? [[name, defined]] : [];
+  });
+  return { ...value, variables: Object.fromEntries(variables) };
+}
+/** One-Hot of nearly unique values memorises rows; over 2000 categories the API rejects them. */
+export const nearlyUnique = (column: ColumnProfile, rows: number) => {
+  const n = rows - column.missing;
+  return column.role === 'Categórica nominal' && (n >= 20 && column.unique / n >= .9 || column.unique > 2000);
+};
 export function defaultPredictors(dataset: Dataset, target: string, excluded: readonly string[] = []): string[] {
-  return dataset.columns.filter(c => c.name !== target && c.role !== 'Identificador' && !excluded.includes(c.name)).map(c => c.name);
+  return dataset.columns.filter(c => c.name !== target && c.role !== 'Identificador' && !nearlyUnique(c, dataset.rows.length) && !excluded.includes(c.name)).map(c => c.name);
 }
 export function targetSummary(dataset: Dataset, target: string, testSize: number, task: Task) {
   const index = dataset.headers.indexOf(target);

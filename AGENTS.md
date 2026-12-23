@@ -78,23 +78,23 @@ Detalle de diseño: `backend/COMPARISONS.md`, `GENERALIZATION.md` y `RESOURCES.m
 
 # Estado conocido (auditoría 2026-12-23)
 
-Base: typecheck y build correctos, 94 tests de frontend y 120 de backend en verde tras corregir los P0. Los fallos siguientes no están cubiertos por ellos. «Reproducido» = observado con API o navegador reales; «código» = deducido al leerlo.
+Base: typecheck y build correctos, 96 tests de frontend y 125 de backend en verde tras las correcciones. Los fallos siguientes no están cubiertos por ellos. «Reproducido» = observado con API o navegador reales; «código» = deducido al leerlo.
 
-## P0: corregido el 2026-12-23
+## Corregido el 2026-12-23
 
-Cupo de sesiones de CV, pérdida del resultado final, reintento tras 429, espacios en CSV y dependencias vulnerables. Decisiones que conviene conservar:
+Todos los P0 (cupo de sesiones de CV, pérdida del resultado final, reintento tras 429, espacios en CSV y dependencias vulnerables) y, de los P1, el bloqueo al cambiar de rol, los predictores por defecto casi únicos y los trabajos huérfanos. Decisiones que conviene conservar:
 
 - El resultado se invalida solo cuando cambia la configuración (`evaluationSignature`), nunca al navegar entre pasos.
 - La evaluación final se puede reintentar tras 429, 408 o falta de respuesta (`canRetryFinal`); el servidor es quien garantiza el uso único con 409.
 - Una CV nueva no se rechaza por cupo: sustituye a la anterior del cliente o elimina la inactiva más antigua (`sessions.py`).
 - Los espacios exteriores de una celda no son significativos en ningún lado.
+- Los ajustes de preprocesamiento incompatibles con el rol se filtran al construir la configuración (`compatiblePreprocessing`); solo se envían los de los predictores seleccionados.
+- El texto casi único (≥90 % de valores distintos) o con más de 2.000 categorías no se preselecciona (`nearlyUnique`), pero se avisa y se puede marcar.
+- Si el cliente se desconecta, `while_connected` mata al hijo antes de liberar el permiso. Falta comprobar que el proxy de Render propague la desconexión.
 - `starlette` está fijado en `requirements.txt`: súbelo junto con `fastapi` y comprueba `admission.py`.
 
 ## P1: funcionamiento incorrecto o engañoso
 
-- [ ] **Asistente bloqueado al cambiar un rol** (reproducido). Con codificación ordinal configurada, pasar la variable a numérica deja un error cuyo selector ya muestra «Conservar como numérica». Limpiar el ajuste incompatible al cambiar el rol. Además, la API rechaza ajustes obsoletos de variables no seleccionadas: enviar solo los de predictores activos.
-- [ ] **Predictores por defecto inútiles** (reproducido). Titanic incluye `name`, con 698 categorías para 698 filas de entrenamiento por fold. Excluir por defecto texto casi único; la señal `highCardinality` ya existe en `eda.ts`.
-- [ ] **Trabajos huérfanos** (reproducido). Si el cliente aborta, el servidor sigue ocupado hasta terminar y rechaza lo demás. Detectar la desconexión y matar al hijo; añadir un botón Cancelar.
 - [ ] **Filas vacías descartadas en silencio** (reproducido). `skipEmptyLines: 'greedy'` elimina filas como `,,`; en CSV de una columna desaparecen todas las ausencias. El indicador «Filas vacías» queda casi siempre en 0. Conservarlas o informar del recuento.
 - [ ] **El aviso de test consultado no se comparte** entre Modelos y Comparaciones (reproducido), aunque con la misma configuración de split usan el mismo test.
 - [ ] **Se envía el CSV completo**, incluidas columnas excluidas e identificadores (código). Enviar solo objetivo y predictores activos: mejora privacidad y tamaño. Las comillas en todas las celdas también inflan el archivo y pueden superar 10 MiB con originales válidos.

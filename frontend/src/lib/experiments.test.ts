@@ -4,7 +4,7 @@ import Papa from 'papaparse';
 import type { Dataset } from '../types/dataset';
 import type { ExperimentConfig } from '../types/experiment';
 import { profile } from './csv';
-import { defaultPredictors, experimentForm, runExperiment, suggestTask, targetSummary, validateExperiment } from './experiments';
+import { compatiblePreprocessing, defaultPredictors, experimentForm, runExperiment, suggestTask, targetSummary, validateExperiment } from './experiments';
 
 function fixture(): Dataset {
   const headers = ['id', 'amount', 'category', 'target'];
@@ -92,4 +92,25 @@ test('los espacios exteriores no crean clases distintas, igual que en el EDA', (
   const summary = targetSummary(dataset, 'target', .2, 'classification');
   assert.deepEqual([...summary.counts.keys()].sort(), ['no', 'si']);
   assert.deepEqual(validateExperiment(dataset, { ...config(dataset), positive_class: 'si' }), []);
+});
+test('cambiar el rol descarta solo los ajustes incompatibles y conserva las exclusiones', () => {
+  const base = { numeric_imputation: 'median', scaling: 'standard', categorical_imputation: 'most_frequent' } as const;
+  const value = { ...base, variables: { a: { encoding: 'ordinal' as const, ordinal_categories: ['1', '2'], scaling: 'none' as const }, b: { encoding: 'exclude' as const } } };
+  assert.deepEqual(compatiblePreprocessing(value, { a: 'Categórica ordinal', b: 'Numérica' }).variables, { a: { encoding: 'ordinal', ordinal_categories: ['1', '2'] }, b: { encoding: 'exclude' } });
+  assert.deepEqual(compatiblePreprocessing(value, { a: 'Numérica', b: 'Numérica' }).variables, { a: { scaling: 'none' }, b: { encoding: 'exclude' } });
+  assert.deepEqual(compatiblePreprocessing(value, { a: 'Categórica nominal', b: 'Identificador' }).variables, { b: { encoding: 'exclude' } });
+  assert.deepEqual(compatiblePreprocessing(value, { a: 'Categórica ordinal', b: 'Numérica' }, ['b']).variables, { b: { encoding: 'exclude' } });
+  assert.equal(compatiblePreprocessing(base, {}), base);
+  const dataset = fixture(), settings = config(dataset), roles = { ...settings.roles, category: 'Numérica' as const };
+  const stale = { ...base, variables: { category: { encoding: 'ordinal' as const, ordinal_categories: ['x'] } } };
+  assert.ok(validateExperiment(dataset, { ...settings, roles, preprocessing: stale }).length);
+  assert.deepEqual(validateExperiment(dataset, { ...settings, roles, preprocessing: compatiblePreprocessing(stale, roles) }), []);
+});
+test('no propone texto casi único como predictor, pero sí categorías y números únicos', () => {
+  const headers = ['nombre', 'grupo', 'medida', 'y'];
+  const rows = Array.from({ length: 40 }, (_, i) => [`Persona ${i}`, `g${i % 4}`, String(i * 1.7), String(i % 2)]);
+  const dataset: Dataset = { name: 'n.csv', bytes: 1, headers, rows, columns: profile(headers, rows), missing: 0, delimiter: ',' };
+  assert.deepEqual(defaultPredictors(dataset, 'y'), ['grupo', 'medida']);
+  const small = { ...dataset, rows: rows.slice(0, 10), columns: profile(headers, rows.slice(0, 10)) };
+  assert.ok(defaultPredictors(small, 'y').includes('nombre'));
 });

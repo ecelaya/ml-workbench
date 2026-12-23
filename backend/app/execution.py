@@ -49,6 +49,25 @@ async def supervise(command: list[str], *, timeout: float, cwd: Path | None = No
         await asyncio.to_thread(process.wait)
 
 
+async def while_connected(receive, job):
+    """Run a job, killing its child if the client leaves. The body is already read."""
+    async def disconnected():
+        while (await receive())['type'] != 'http.disconnect':
+            pass
+
+    work, watcher = asyncio.ensure_future(job), asyncio.create_task(disconnected())
+    try:
+        await asyncio.wait({work, watcher}, return_when=asyncio.FIRST_COMPLETED)
+        if work.done():
+            return work.result()
+        raise ExecutionError(499, 'El cliente canceló la operación.')
+    finally:
+        # Await cancellation: supervise reaps the child before the permit is freed.
+        work.cancel()
+        watcher.cancel()
+        await asyncio.gather(work, watcher, return_exceptions=True)
+
+
 async def run_training(csv_path: Path, settings, directory: Path):
     return await run_job(csv_path, settings, directory)
 
