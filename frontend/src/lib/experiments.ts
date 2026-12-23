@@ -73,6 +73,7 @@ export function validateExperiment(dataset: Dataset, config: ExperimentConfig): 
   if (!Number.isFinite(config.test_size) || config.test_size < .1 || config.test_size > .4) errors.push('El porcentaje de test debe estar entre 10 % y 40 %.');
   if (!Number.isInteger(config.seed) || config.seed < 0 || config.seed > 4294967295) errors.push('La semilla debe ser un entero entre 0 y 4294967295.');
   if (!MODELS.some(model => model.id === config.model && model.task === config.task)) errors.push('El modelo no es compatible con el problema.');
+  if (config.class_weight && config.task !== 'classification') errors.push('La ponderación de clases solo se aplica a clasificación.');
   const classes = targetSummary(dataset, config.target, config.test_size, config.task).counts;
   if (config.positive_class != null && (config.task !== 'classification' || classes.size !== 2 || !classes.has(config.positive_class))) errors.push('La clase positiva debe pertenecer al objetivo binario.');
   const columns = transmittedColumns(dataset, config).length, cells = dataset.rows.length * columns;

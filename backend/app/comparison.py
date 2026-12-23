@@ -130,7 +130,7 @@ def compare_models(path: Path, settings: ComparisonConfig, directory: Path, retu
     ranked, best = rank_models(results, primary, settings.folds)
     return {'api_version': '0.4.0', 'evaluation_scope': 'cross_validation', 'primary_metric': primary,
             'metric_names': metrics, 'models': ranked, 'best_model': best, 'baseline': baseline, 'folds': settings.folds,
-            'splitter': type(cv).__name__, 'seed': cfg.seed, 'sizes': sizes,
+            'splitter': type(cv).__name__, 'seed': cfg.seed, 'class_weight': cfg.class_weight, 'sizes': sizes,
             'duration_seconds': time.perf_counter() - started,
             'warnings': reserved['warnings'], 'std_convention': 'Muestral (ddof=1), descriptiva; no es un intervalo de confianza.'}
 

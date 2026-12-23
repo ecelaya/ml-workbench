@@ -8,6 +8,7 @@ export interface ComparisonModel {
 }
 export interface ComparisonResult {
   baseline?: Baseline<MetricAggregate>;
+  class_weight?: 'balanced' | null;
   api_version: '0.4.0'; evaluation_scope: 'cross_validation'; session_token: string; expires_at: number;
   primary_metric: string; metric_names: string[]; models: ComparisonModel[]; best_model: ModelId | null;
   folds: 3; splitter: string; seed: number; duration_seconds: number; std_convention: string; warnings: string[];

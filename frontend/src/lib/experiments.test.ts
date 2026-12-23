@@ -24,6 +24,13 @@ test('sugiere problema por rol y excluye objetivo e identificadores por defecto'
   assert.deepEqual(defaultPredictors(dataset, 'target'), ['amount', 'category']);
   assert.deepEqual(defaultPredictors(dataset, 'target', ['category']), ['amount']);
 });
+test('la ponderación solo viaja si se activa y solo en clasificación', async () => {
+  const dataset = fixture(), sent = async (c: ExperimentConfig) => JSON.parse(String(experimentForm(dataset, c).get('config'))) as ExperimentConfig;
+  assert.equal('class_weight' in await sent({ ...config(dataset), class_weight: undefined }), false);
+  assert.equal((await sent({ ...config(dataset), class_weight: 'balanced' })).class_weight, 'balanced');
+  assert.deepEqual(validateExperiment(dataset, { ...config(dataset), class_weight: 'balanced' }), []);
+  assert.ok(validateExperiment(dataset, { ...config(dataset), target: 'amount', predictors: ['category'], task: 'regression', model: 'linear_regression', class_weight: 'balanced' }).some(e => e.includes('ponderación')));
+});
 test('excluye solo objetivos ausentes y calcula tamaños completos con ceil', () => {
   const dataset = fixture();
   const result = targetSummary(dataset, 'target', .2, 'classification');
