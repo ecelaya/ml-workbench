@@ -4,7 +4,7 @@ import Papa from 'papaparse';
 import type { Dataset } from '../types/dataset';
 import type { ExperimentConfig } from '../types/experiment';
 import { profile } from './csv';
-import { compatiblePreprocessing, defaultPredictors, experimentForm, runExperiment, suggestTask, targetSummary, validateExperiment } from './experiments';
+import { compatiblePreprocessing, defaultPredictors, experimentForm, runExperiment, suggestTask, targetSummary, transmittedColumns, validateExperiment } from './experiments';
 
 function fixture(): Dataset {
   const headers = ['id', 'amount', 'category', 'target'];
@@ -32,15 +32,18 @@ test('excluye solo objetivos ausentes y calcula tamaños completos con ceil', ()
   dataset.rows[2]![3] = 'rare';
   assert.equal(targetSummary(dataset, 'target', .2, 'classification').stratifiable, false);
 });
-test('multipart conserva todos los registros, valores originales y configuración', async () => {
+test('multipart conserva todos los registros y valores, pero solo envía objetivo y predictores activos', async () => {
   const dataset = fixture(), settings = config(dataset), form = experimentForm(dataset, settings);
   const file = form.get('file'); assert.ok(file instanceof Blob);
   const csv = await file.text();
   const parsed = Papa.parse<string[]>(csv);
   assert.deepEqual(parsed.errors, []);
-  assert.deepEqual(parsed.data, [dataset.headers, ...dataset.rows]);
+  assert.deepEqual(parsed.data, [dataset.headers, ...dataset.rows].map(row => row.slice(1)));
   assert.equal(parsed.data.length, 51);
-  assert.deepEqual(JSON.parse(String(form.get('config'))), settings);
+  const { id: _local, ...roles } = settings.roles;
+  assert.deepEqual(JSON.parse(String(form.get('config'))), { ...settings, roles });
+  const excluded = { ...settings, preprocessing: { ...settings.preprocessing, variables: { category: { encoding: 'exclude' as const } } } };
+  assert.deepEqual(transmittedColumns(dataset, excluded), ['amount', 'target']);
 });
 test('rechaza pocas clases, target no numérico, ausencia de predictores y semillas inválidas', () => {
   const dataset = fixture(), settings = config(dataset);

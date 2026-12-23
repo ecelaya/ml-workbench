@@ -78,7 +78,8 @@ class PreparedData:
 
 
 def prepare_data(frame: pd.DataFrame, config: ExperimentConfig) -> PreparedData:
-    if any(name not in frame for name in [config.target, *config.predictors]):
+    # Predictors excluded in preprocessing are never read, so clients may omit them.
+    if any(name not in frame for name in [config.target, *config.active_predictors()]):
         raise DataError('El objetivo o algún predictor no existe en el CSV.')
     target = frame[config.target]
     keep = target.notna()

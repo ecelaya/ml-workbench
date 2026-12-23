@@ -1,7 +1,7 @@
 import type { Dataset } from '../types/dataset';
 import type { ExperimentResult, ModelId, Task } from '../types/experiment';
 import type { ComparisonConfig, ComparisonResult } from '../types/comparison';
-import { ApiError, experimentForm, MODELS, targetSummary, validateExperiment } from './experiments';
+import { ApiError, experimentForm, MODELS, targetSummary, transmittedConfig, validateExperiment } from './experiments';
 
 export function comparisonMetrics(task: Task, binary: boolean) {
   return task === 'regression' ? ['rmse', 'mae', 'r2'] : binary
@@ -34,7 +34,7 @@ export async function runComparison(baseUrl: string, dataset: Dataset, config: C
   const errors = validateComparison(dataset, config);
   if (errors.length) throw new Error(errors.join(' '));
   const form = experimentForm(dataset, config.experiment);
-  form.set('config', JSON.stringify(config));
+  form.set('config', JSON.stringify({ ...config, experiment: transmittedConfig(config.experiment) }));
   if (previousToken) form.set('previous_token', previousToken);
   const result = await request(baseUrl, '/api/comparisons', form, signal);
   return cvResponse(result);
@@ -47,7 +47,7 @@ export async function runModelCV(baseUrl: string, dataset: Dataset, config: Comp
   const errors = validateExperiment(dataset, config);
   if (errors.length) throw new Error(errors.join(' '));
   const form = experimentForm(dataset, config);
-  form.set('config', JSON.stringify({ experiment: config, models: [config.model], folds: 3, return_train_score: true }));
+  form.set('config', JSON.stringify({ experiment: transmittedConfig(config), models: [config.model], folds: 3, return_train_score: true }));
   if (previousToken) form.set('previous_token', previousToken);
   return cvResponse(await request(baseUrl, '/api/experiments/cv', form, signal));
 }

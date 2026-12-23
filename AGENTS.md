@@ -78,11 +78,11 @@ Detalle de diseño: `backend/COMPARISONS.md`, `GENERALIZATION.md` y `RESOURCES.m
 
 # Estado conocido (auditoría 2026-12-23)
 
-Base: typecheck y build correctos, 96 tests de frontend y 125 de backend en verde tras las correcciones. Los fallos siguientes no están cubiertos por ellos. «Reproducido» = observado con API o navegador reales; «código» = deducido al leerlo.
+Base: typecheck y build correctos, 99 tests de frontend y 126 de backend en verde tras las correcciones. Los fallos siguientes no están cubiertos por ellos. «Reproducido» = observado con API o navegador reales; «código» = deducido al leerlo.
 
 ## Corregido el 2026-12-23
 
-Todos los P0 (cupo de sesiones de CV, pérdida del resultado final, reintento tras 429, espacios en CSV y dependencias vulnerables) y, de los P1, el bloqueo al cambiar de rol, los predictores por defecto casi únicos y los trabajos huérfanos. Decisiones que conviene conservar:
+Todos los P0 (cupo de sesiones de CV, pérdida del resultado final, reintento tras 429, espacios en CSV y dependencias vulnerables) y, de los P1, el bloqueo al cambiar de rol, los predictores por defecto casi únicos, los trabajos huérfanos, las filas vacías, el envío de columnas no usadas y la navegación. Decisiones que conviene conservar:
 
 - El resultado se invalida solo cuando cambia la configuración (`evaluationSignature`), nunca al navegar entre pasos.
 - La evaluación final se puede reintentar tras 429, 408 o falta de respuesta (`canRetryFinal`); el servidor es quien garantiza el uso único con 409.
@@ -91,15 +91,16 @@ Todos los P0 (cupo de sesiones de CV, pérdida del resultado final, reintento tr
 - Los ajustes de preprocesamiento incompatibles con el rol se filtran al construir la configuración (`compatiblePreprocessing`); solo se envían los de los predictores seleccionados.
 - El texto casi único (≥90 % de valores distintos) o con más de 2.000 categorías no se preselecciona (`nearlyUnique`), pero se avisa y se puede marcar.
 - Si el cliente se desconecta, `while_connected` mata al hijo antes de liberar el permiso. Falta comprobar que el proxy de Render propague la desconexión.
+- Una fila de solo separadores es un registro ausente; una línea en blanco no lo es, salvo en CSV de una columna (`csv.ts` lo lee en una segunda pasada).
+- Del navegador solo salen el objetivo y los predictores activos, también en `roles` (`transmittedColumns`, `transmittedConfig`). Todo envío nuevo debe pasar por ahí.
+- La sección activa se deriva de la URL (`navigation.ts`): para cambiarla se cambia el hash, no el estado.
+- Con un dataset cargado, el navegador pide confirmación antes de recargar o cerrar, porque los datos solo están en memoria.
 - `starlette` está fijado en `requirements.txt`: súbelo junto con `fastapi` y comprueba `admission.py`.
 
 ## P1: funcionamiento incorrecto o engañoso
 
-- [ ] **Filas vacías descartadas en silencio** (reproducido). `skipEmptyLines: 'greedy'` elimina filas como `,,`; en CSV de una columna desaparecen todas las ausencias. El indicador «Filas vacías» queda casi siempre en 0. Conservarlas o informar del recuento.
 - [ ] **El aviso de test consultado no se comparte** entre Modelos y Comparaciones (reproducido), aunque con la misma configuración de split usan el mismo test.
-- [ ] **Se envía el CSV completo**, incluidas columnas excluidas e identificadores (código). Enviar solo objetivo y predictores activos: mejora privacidad y tamaño. Las comillas en todas las celdas también inflan el archivo y pueden superar 10 MiB con originales válidos.
 - [ ] **Límites incoherentes** (código): el EDA admite 100.000 × 200 y el backend 2 millones de celdas. Avisar antes de entrenar.
-- [ ] **Navegación** (reproducido): `#modelos` no abre Modelos al recargar y el botón Atrás cambia la URL pero no la sección. Recargar pierde el dataset sin aviso.
 - [ ] **Sin control de abuso en la API** (código): pública, sin límite por cliente y con un solo trabajo simultáneo.
 
 ## P2: calidad

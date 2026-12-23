@@ -83,15 +83,21 @@ export function validateExperiment(dataset: Dataset, config: ExperimentConfig): 
   }
   return errors;
 }
+/** Columns that leave the browser: the target and the predictors actually trained. */
+export const transmittedColumns = (dataset: Dataset, config: ExperimentConfig) => dataset.headers.filter(name => name === config.target || activePredictors(config).includes(name));
+/** Roles of unselected columns stay local as well. */
+export const transmittedConfig = (config: ExperimentConfig): ExperimentConfig => ({ ...config, roles: Object.fromEntries(Object.entries(config.roles).filter(([name]) => name === config.target || config.predictors.includes(name))) });
 export function experimentForm(dataset: Dataset, config: ExperimentConfig): FormData {
   // Serialize every parsed row with original string values; no dynamicTyping,
   // numeric conversion or chart subsampling. The backend reads canonical CSV.
-  const csv = Papa.unparse({ fields: dataset.headers, data: dataset.rows }, { quotes: true, newline: '\r\n' });
+  // Quotes are added only where CSV needs them, to keep valid files under the limit.
+  const fields = transmittedColumns(dataset, config), indices = fields.map(name => dataset.headers.indexOf(name));
+  const csv = Papa.unparse({ fields, data: dataset.rows.map(row => indices.map(i => row[i] ?? '')) }, { newline: '\r\n' });
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   if (blob.size > MAX_BYTES) throw new Error('El CSV serializado supera 10 MiB. Utiliza un dataset más pequeño.');
   const form = new FormData();
   form.append('file', blob, dataset.name.toLowerCase().endsWith('.csv') ? dataset.name : 'dataset.csv');
-  form.append('config', JSON.stringify(config));
+  form.append('config', JSON.stringify(transmittedConfig(config)));
   return form;
 }
 export async function runExperiment(baseUrl: string, dataset: Dataset, config: ExperimentConfig, signal: AbortSignal): Promise<ExperimentResult> {

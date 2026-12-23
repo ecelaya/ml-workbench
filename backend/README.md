@@ -6,7 +6,7 @@ La sección Comparaciones añade CV sobre train y una evaluación final de uso �
 
 La configuración de recursos y el despliegue actual en Render se documentan en [RESOURCES.md](RESOURCES.md). Incluye admisión previa al multipart, ejecución aislada cancelable, timeout real, presupuesto RSS orientativo y límites configurables. Esta sección sustituye las restricciones de ejecución originales descritas más abajo.
 
-Backend sin estado para un experimento supervisado por petición. El EDA continúa en el navegador. **Solo al pulsar Entrenar** se envía el dataset completo y la configuración a `/api/experiments`.
+Backend sin estado para un experimento supervisado por petición. El EDA continúa en el navegador. **Solo al pulsar Entrenar** se envían todas las filas, con el objetivo y los predictores activos, y la configuración a `/api/experiments`.
 
 ## Windows y VS Code
 
@@ -63,7 +63,7 @@ app/evaluation.py     # Predicciones y métricas exclusivamente sobre test
 tests/                # API, seis ejemplos completos y controles de fuga
 ```
 
-`POST /api/experiments` recibe `multipart/form-data` con `file` (CSV UTF-8 de separador coma) y `config` (JSON). El frontend serializa **todas las filas procesadas**, no una página ni una muestra de un gráfico, con Papa Parse, conservando las cadenas originales y escapando comillas/saltos de línea. Los `NA` de Penguins ya se han normalizado por la configuración explícita de carga del ejemplo; `NA`/`NULL` de archivos propios permanecen como texto. El backend lee inicialmente cadenas para no perder ceros a la izquierda ni convertir códigos categóricos en medidas; convierte a número solo las columnas de rol numérico y el objetivo de regresión.
+`POST /api/experiments` recibe `multipart/form-data` con `file` (CSV UTF-8 de separador coma) y `config` (JSON). El frontend serializa **todas las filas procesadas**, solo con el objetivo y los predictores activos (los excluidos en preprocesamiento pueden faltar en el CSV), no una página ni una muestra de un gráfico, con Papa Parse, conservando las cadenas originales y escapando comillas/saltos de línea. Los `NA` de Penguins ya se han normalizado por la configuración explícita de carga del ejemplo; `NA`/`NULL` de archivos propios permanecen como texto. El backend lee inicialmente cadenas para no perder ceros a la izquierda ni convertir códigos categóricos en medidas; convierte a número solo las columnas de rol numérico y el objetivo de regresión.
 
 Campos principales del JSON (el frontend los construye sin intervención manual):
 

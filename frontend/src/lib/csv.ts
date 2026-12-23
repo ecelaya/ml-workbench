@@ -21,18 +21,23 @@ export function parseCsv(file: File, onProgress?: (rows: number) => void, option
     if (!/\.csv$/i.test(file.name)) { reject(new Error('Selecciona un archivo con extensión .csv.')); return; }
     if (file.size > MAX_BYTES) { reject(new Error('El archivo supera el límite de 10 MB.')); return; }
     if (!file.size) { reject(new Error('El archivo está vacío.')); return; }
-    const rows: string[][] = [];
+    let rows: string[][] = [];
     let headers: string[] | undefined;
     let failure = '';
     let delimiter = '';
-    Papa.parse<string[]>(file, {
-      worker: true, skipEmptyLines: 'greedy', encoding: 'UTF-8',
+    // Rows made only of separators are records with every value missing. A blank
+    // line carries no record, except in one-column files, where it is the only
+    // way to write a missing value: those are read again keeping blank lines.
+    const read = (singleColumn: boolean) => { let blank = 0; Papa.parse<string[]>(file, {
+      worker: true, skipEmptyLines: !singleColumn, encoding: 'UTF-8', delimiter: singleColumn ? delimiter : '',
       chunk(results, parser) {
         delimiter = results.meta.delimiter;
         const fatal = results.errors.find(error => error.code !== 'UndetectableDelimiter');
         if (fatal) failure = `CSV no válido: ${fatal.message}`;
         for (const row of results.data) {
           if (failure) break;
+          if (row.length === 1 && isMissing(row[0]!)) { if (headers) blank++; continue; }
+          if (singleColumn && headers) for (; blank && rows.length < MAX_ROWS; blank--) rows.push(['']);
           if (!headers) {
             headers = row.map(h => h.replace(/^\uFEFF/, '').trim());
             if (headers.length > MAX_COLUMNS) failure = 'El CSV supera el límite de 200 columnas.';
@@ -50,11 +55,15 @@ export function parseCsv(file: File, onProgress?: (rows: number) => void, option
       },
       complete() {
         if (failure) return;
+        if (!singleColumn && headers?.length === 1) { headers = undefined; rows = []; read(true); return; }
+        // The last blank line is just the end-of-file newline.
+        if (singleColumn) for (; blank > 1 && rows.length < MAX_ROWS; blank--) rows.push(['']);
         if (!headers || !rows.length) { reject(new Error('El CSV debe incluir una cabecera y al menos una fila de datos.')); return; }
         const columns = profile(headers, rows);
         resolve({ name: file.name, bytes: file.size, headers, rows, columns, missing: columns.reduce((sum, c) => sum + c.missing, 0), delimiter });
       },
       error(error) { reject(new Error(`No se pudo leer el archivo: ${error.message}`)); },
-    });
+    }); };
+    read(false);
   });
 }
