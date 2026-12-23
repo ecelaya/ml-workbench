@@ -161,14 +161,51 @@ def test_failed_final_is_consumed_and_other_jobs_can_run(client, tmp_path, base_
     monkeypatch.setattr(main, 'run_job', real)
 
 
-def test_session_expiry_quota_and_unknown_token(client, monkeypatch):
+def test_repeated_cv_never_exhausts_quota_and_evicts_oldest(client, tmp_path, base_config, monkeypatch):
+    monkeypatch.setattr(config, 'MAX_SESSIONS', 2)
+    bodies = []
+    for _ in range(4):
+        response = post_comparison(client, toy_path(tmp_path), settings(base_config))
+        assert response.status_code == 200, response.text
+        bodies.append(response.json())
+    assert list(sessions.entries) == [body['session_token'] for body in bodies[-2:]]
+    evaluate = lambda body: client.post('/api/comparisons/evaluate', json={'token': body['session_token'], 'model': body['best_model']}).status_code
+    assert [evaluate(bodies[0]), evaluate(bodies[-1])] == [410, 200]
+    assert sessions.entries[bodies[-1]['session_token']]['directory'] is None
+    assert evaluate(bodies[-1]) == 409
+
+
+def test_commit_releases_superseded_but_keeps_consumed_marker_and_active_job():
     store = SessionStore()
-    monkeypatch.setattr(config, 'MAX_SESSIONS', 1)
+    first, directory = store.create()
+    store.commit(first)
+    second, _ = store.create()
+    assert directory.exists()  # Uploading does not discard anyone's finished CV.
+    store.commit(second, previous=first)
+    assert first not in store.entries and not directory.exists()
+    store.consume(second)
+    third, _ = store.create()
+    store.commit(third, previous=second)
+    assert store.entries[second]['used']  # Repeating must stay a 409, not a 410.
+    active, _ = store.create()
+    store.commit(third, previous=active)
+    assert active in store.entries
+
+
+def test_session_disk_budget_evicts_idle_before_rejecting(monkeypatch):
+    store = SessionStore()
+    idle, directory = store.create()
+    (directory / 'data.csv').write_bytes(b'x' * 100)
+    store.commit(idle)
+    monkeypatch.setattr(config, 'SESSION_DISK_BYTES', 50)
+    store.check_budget()
+    assert idle not in store.entries
+
+
+def test_session_expiry_and_unknown_token(client):
+    store = SessionStore()
     token, directory = store.create()
     store.entries[token]['active'] = False
-    with pytest.raises(ExecutionError) as error:
-        store.create()
-    assert error.value.status == 429
     store.entries[token]['expires'] = 0
     store.cleanup()
     assert not directory.exists()

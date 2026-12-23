@@ -83,6 +83,8 @@ Campos principales del JSON (el frontend los construye sin intervención manual)
 
 Identificadores: excluidos inicialmente; el usuario puede seleccionarlos explícitamente y se codifican como categorías. Nominales y ordinales utilizan OneHotEncoder, sin imponer distancias ordinales. El objetivo nunca puede ser predictor. Para Titanic completo se sugieren excluir `boat` y `body` por ser posteriores al desenlace, además de revisar IDs y códigos de alta cardinalidad. La API no puede detectar por sí sola toda fuga semántica o temporal.
 
+El backend recorta los espacios exteriores de cada celda, de la clase positiva y del orden ordinal, igual que el EDA: `a, b` y `a,b` son equivalentes.
+
 ## Ejecución y rigor
 
 1. Validar esquema y CSV: máximo 10 MiB, 100000 filas, 200 columnas y cabeceras únicas. Ausente = vacío o solo espacios. No se descartan silenciosamente targets no numéricos de regresión: se informa del error.

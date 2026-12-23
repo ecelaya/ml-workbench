@@ -3,6 +3,10 @@ import type { Dataset, StatisticalRole } from '../types/dataset';
 import type { ExperimentConfig, ExperimentResult, ModelId, Task } from '../types/experiment';
 import { isMissing, MAX_BYTES } from './csv';
 import { numericValue } from './statistics';
+/** The server answered with an explicit rejection; other errors never got a valid answer. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message); this.name = 'ApiError'; }
+}
 export const MODELS: { id: ModelId; name: string; task: Task }[] = [
   { id: 'logistic_regression', name: 'Regresión logística', task: 'classification' },
   { id: 'decision_tree_classifier', name: 'Árbol de clasificación', task: 'classification' },
@@ -22,7 +26,7 @@ export function targetSummary(dataset: Dataset, target: string, testSize: number
   const excluded: number[] = [], counts = new Map<string, number>();
   let invalidNumeric = 0;
   dataset.rows.forEach((row, i) => {
-    const value = row[index] ?? '';
+    const value = (row[index] ?? '').trim();
     if (isMissing(value)) excluded.push(i);
     else { counts.set(value, (counts.get(value) ?? 0) + 1); if (numericValue(value) === null) invalidNumeric++; }
   });
@@ -83,7 +87,7 @@ export async function runExperiment(baseUrl: string, dataset: Dataset, config: E
   try { body = await response.json(); } catch { throw new Error(`Respuesta inválida del backend (HTTP ${response.status}).`); }
   if (!response.ok) {
     const detail = body && typeof body === 'object' && 'detail' in body ? body.detail : null;
-    throw new Error(typeof detail === 'string' ? detail : `La API rechazó el experimento (HTTP ${response.status}). Revisa la configuración.`);
+    throw new ApiError(typeof detail === 'string' ? detail : `La API rechazó el experimento (HTTP ${response.status}). Revisa la configuración.`, response.status);
   }
   if (!body || typeof body !== 'object' || !('evaluation_scope' in body) || body.evaluation_scope !== 'test' || !('metrics' in body) || !('sizes' in body)) throw new Error('La API devolvió resultados con un formato inesperado.');
   if (!('api_version' in body) || body.api_version !== '0.3.1') throw new Error('El backend no corresponde a la versión 0.3.1. Actualiza sus dependencias y reinicia FastAPI.');

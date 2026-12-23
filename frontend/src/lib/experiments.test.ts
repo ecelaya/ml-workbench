@@ -86,3 +86,10 @@ test('valida exclusiones, clase positiva y orden ordinal sin convertir nominales
   assert.deepEqual(validateExperiment(dataset, allowed), []);
   assert.ok(validateExperiment(dataset, { ...allowed, preprocessing: { ...allowed.preprocessing, variables: { category: { encoding: 'ordinal', ordinal_categories: ['a', 'a'] } } } }).some(e => e.includes('orden ordinal')));
 });
+test('los espacios exteriores no crean clases distintas, igual que en el EDA', () => {
+  const dataset = fixture();
+  dataset.rows.forEach((row, i) => { if (row[3]) row[3] = i % 4 === 0 ? ' si' : i % 2 ? 'si' : 'no '; });
+  const summary = targetSummary(dataset, 'target', .2, 'classification');
+  assert.deepEqual([...summary.counts.keys()].sort(), ['no', 'si']);
+  assert.deepEqual(validateExperiment(dataset, { ...config(dataset), positive_class: 'si' }), []);
+});

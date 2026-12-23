@@ -1,7 +1,7 @@
 import type { Dataset } from '../types/dataset';
 import type { ExperimentResult, ModelId, Task } from '../types/experiment';
 import type { ComparisonConfig, ComparisonResult } from '../types/comparison';
-import { experimentForm, MODELS, targetSummary, validateExperiment } from './experiments';
+import { ApiError, experimentForm, MODELS, targetSummary, validateExperiment } from './experiments';
 
 export function comparisonMetrics(task: Task, binary: boolean) {
   return task === 'regression' ? ['rmse', 'mae', 'r2'] : binary
@@ -26,15 +26,16 @@ async function request(baseUrl: string, endpoint: string, body: FormData | strin
   try { payload = await response.json(); } catch { throw new Error(`Respuesta inválida del backend (HTTP ${response.status}).`); }
   if (!response.ok) {
     const detail = payload && typeof payload === 'object' && 'detail' in payload ? payload.detail : null;
-    throw new Error(typeof detail === 'string' ? detail : `La operación fue rechazada (HTTP ${response.status}).`);
+    throw new ApiError(typeof detail === 'string' ? detail : `La operación fue rechazada (HTTP ${response.status}).`, response.status);
   }
   return payload;
 }
-export async function runComparison(baseUrl: string, dataset: Dataset, config: ComparisonConfig, signal: AbortSignal): Promise<ComparisonResult> {
+export async function runComparison(baseUrl: string, dataset: Dataset, config: ComparisonConfig, signal: AbortSignal, previousToken?: string): Promise<ComparisonResult> {
   const errors = validateComparison(dataset, config);
   if (errors.length) throw new Error(errors.join(' '));
   const form = experimentForm(dataset, config.experiment);
   form.set('config', JSON.stringify(config));
+  if (previousToken) form.set('previous_token', previousToken);
   const result = await request(baseUrl, '/api/comparisons', form, signal);
   return cvResponse(result);
 }
@@ -42,13 +43,18 @@ function cvResponse(result: unknown): ComparisonResult {
   if (!result || typeof result !== 'object' || !('evaluation_scope' in result) || result.evaluation_scope !== 'cross_validation' || !('session_token' in result) || !('models' in result) || !('api_version' in result) || result.api_version !== '0.4.0') throw new Error('Actualiza el backend: se requiere la API de comparaciones v0.4.');
   return result as ComparisonResult;
 }
-export async function runModelCV(baseUrl: string, dataset: Dataset, config: ComparisonConfig['experiment'], signal: AbortSignal): Promise<ComparisonResult> {
+export async function runModelCV(baseUrl: string, dataset: Dataset, config: ComparisonConfig['experiment'], signal: AbortSignal, previousToken?: string): Promise<ComparisonResult> {
   const errors = validateExperiment(dataset, config);
   if (errors.length) throw new Error(errors.join(' '));
   const form = experimentForm(dataset, config);
   form.set('config', JSON.stringify({ experiment: config, models: [config.model], folds: 3, return_train_score: true }));
+  if (previousToken) form.set('previous_token', previousToken);
   return cvResponse(await request(baseUrl, '/api/experiments/cv', form, signal));
 }
+/** 429 and 408 are rejected at admission, before the reserved test is touched. */
+export const rejectedBeforeTest = (error: unknown) => error instanceof ApiError && (error.status === 429 || error.status === 408);
+/** Without an API answer retrying is safe: the server returns 409 if test was already consumed. */
+export const canRetryFinal = (error: unknown) => !(error instanceof ApiError) || rejectedBeforeTest(error);
 export async function evaluateComparison(baseUrl: string, token: string, model: ModelId, signal: AbortSignal): Promise<ExperimentResult> {
   const result = await request(baseUrl, '/api/comparisons/evaluate', JSON.stringify({ token, model }), signal);
   if (!result || typeof result !== 'object' || !('evaluation_scope' in result) || result.evaluation_scope !== 'test' || !('metrics' in result)) throw new Error('El backend devolvió una evaluación final inválida.');

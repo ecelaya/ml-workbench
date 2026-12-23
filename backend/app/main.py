@@ -85,16 +85,16 @@ async def experiment(file: UploadFile = File(...), config: str = Form(..., max_l
 
 
 @app.post('/api/comparisons')
-async def comparison(file: UploadFile = File(...), config: str = Form(..., max_length=MAX_CONFIG_CHARS)):
-    return await run_cv_upload(file, config)
+async def comparison(file: UploadFile = File(...), config: str = Form(..., max_length=MAX_CONFIG_CHARS), previous_token: str | None = Form(None, max_length=64)):
+    return await run_cv_upload(file, config, previous_token=previous_token)
 
 
 @app.post('/api/experiments/cv')
-async def model_cv(file: UploadFile = File(...), config: str = Form(..., max_length=MAX_CONFIG_CHARS)):
-    return await run_cv_upload(file, config, single_model=True)
+async def model_cv(file: UploadFile = File(...), config: str = Form(..., max_length=MAX_CONFIG_CHARS), previous_token: str | None = Form(None, max_length=64)):
+    return await run_cv_upload(file, config, single_model=True, previous_token=previous_token)
 
 
-async def run_cv_upload(file, config, single_model=False):
+async def run_cv_upload(file, config, single_model=False, previous_token=None):
     token = None
     success = False
     try:
@@ -107,8 +107,9 @@ async def run_cv_upload(file, config, single_model=False):
         result = await run_job(path, settings, directory, mode='model_cv' if single_model else 'compare')
         sessions.check_budget()
         entry = sessions.entries[token]
-        entry.update(active=False, settings=settings, digest=checksum,
+        entry.update(settings=settings, digest=checksum,
                      split_digest=await run_in_threadpool(digest, directory / 'split.json'))
+        sessions.commit(token, previous_token)
         success = True
         return {**result, 'session_token': token, 'expires_at': entry['expires']}
     except ValidationError as exc:
@@ -155,3 +156,5 @@ async def final_evaluation(selection: FinalSelection):
     finally:
         if entry:
             entry['active'] = False
+            if entry['used'] and entry['directory']:
+                sessions.consume(selection.token)

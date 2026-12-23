@@ -7,6 +7,6 @@ export function ModelCVResults({ result, busy, attempted, onEvaluate, targetUnit
     {result.warnings.map((warning, i) => <Note key={i}>{warning}</Note>)}
     {result.models[0]?.folds.map(f => f.warnings.length > 0 && <Note key={f.fold}>Fold {f.fold}: {f.warnings.join(' · ')}</Note>)}
     <div className="eda-controls"><button className="primary" disabled={busy || attempted} onClick={onEvaluate}>Reajustar con todo train y evaluar una vez en test</button></div>
-    <Note>Opcional: esta confirmación consume el intento de evaluación, también si falla o agota el tiempo. No se cambia el modelo automáticamente según test.</Note>
+    <Note>Opcional: esta confirmación consume el intento de evaluación, también si falla o agota el tiempo durante la ejecución. Si el servidor está ocupado y la rechaza, podrás reintentarla. No se cambia el modelo automáticamente según test.</Note>
   </Panel></>;
 }

@@ -8,7 +8,7 @@ export const classLabel = (value: string, labels: ClassLabels = {}) => Object.ha
 /** Match complete, observed label pairs; never attach semantics to bare 0/1. */
 export function resolveClassMetadata(dataset: Dataset | null, target: string, sample?: SampleDataset, selections: Readonly<Record<string, string>> = {}) {
   const column = dataset?.headers.indexOf(target) ?? -1;
-  const classes = [...new Set(column < 0 ? [] : dataset?.rows.flatMap(row => isMissing(row[column] ?? '') ? [] : [row[column]!]))].sort();
+  const classes = [...new Set(column < 0 ? [] : dataset?.rows.flatMap(row => isMissing(row[column] ?? '') ? [] : [row[column]!.trim()]))].sort();
   const known = sample?.target === target;
   const labels: ClassLabels = known ? sample.classLabels ?? {} : {};
   let suggested = '', explanation = '';

@@ -32,8 +32,32 @@ class SessionStore:
 
     def remove(self, token):
         entry = self.entries.pop(token, None)
-        if entry:
+        if entry and entry['directory']:
             shutil.rmtree(entry['directory'], ignore_errors=True)
+
+    def consume(self, token):
+        """Free data and quota, keeping a marker so test cannot be repeated."""
+        entry = self.entries[token]
+        shutil.rmtree(entry['directory'], ignore_errors=True)
+        entry.update(directory=None, active=False, used=True)
+
+    def _evict_oldest(self, keep=None):
+        idle = [token for token, entry in self.entries.items()
+                if entry['directory'] and not entry['active'] and token != keep]
+        if not idle:
+            return False
+        self.remove(min(idle, key=lambda token: self.entries[token]['expires']))
+        return True
+
+    def commit(self, token, previous=None):
+        """Keep a finished CV; only then release superseded or excess sessions."""
+        self.entries[token]['active'] = False
+        old = self.entries.get(previous)
+        if previous != token and old and not old['used'] and not old['active']:
+            self.remove(previous)
+        while sum(entry['directory'] is not None for entry in self.entries.values()) > config.MAX_SESSIONS:
+            if not self._evict_oldest(keep=token):
+                break
 
     def cleanup(self):
         for token, entry in list(self.entries.items()):
@@ -53,15 +77,14 @@ class SessionStore:
                     continue
 
     def check_budget(self):
-        total = sum(path.stat().st_size for path in self.root.rglob('*') if path.is_file())
-        if total > config.SESSION_DISK_BYTES:
+        while sum(path.stat().st_size for path in self.root.rglob('*') if path.is_file()) > config.SESSION_DISK_BYTES:
+            if self._evict_oldest():
+                continue
             raise ExecutionError(503, 'Se ha alcanzado el presupuesto temporal de sesiones. Espera a su caducidad.')
 
     def create(self):
         self.cleanup()
         self.check_budget()
-        if len(self.entries) >= config.MAX_SESSIONS:
-            raise ExecutionError(429, 'Hay demasiadas comparaciones temporales. Espera a que caduquen.')
         token = secrets.token_hex(32)
         directory = self.root / secrets.token_hex(16)
         directory.mkdir(mode=0o700)
@@ -71,7 +94,7 @@ class SessionStore:
     def get(self, token):
         self.cleanup()
         if not re.fullmatch(r'[0-9a-f]{64}', token) or token not in self.entries:
-            raise ExecutionError(410, 'La comparación ha caducado o la instancia se ha reiniciado. Ejecuta una nueva CV.')
+            raise ExecutionError(410, 'La comparación ha caducado, se ha liberado para dejar sitio a otras o la instancia se ha reiniciado. Ejecuta una nueva CV.')
         return self.entries[token], self.entries[token]['directory']
 
 

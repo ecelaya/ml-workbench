@@ -35,7 +35,7 @@ export function ComparisonResults({ result, selected, onSelected, onEvaluate, bu
     </Panel>
     <Panel title="Evaluación final opcional" detail={`La sesión caduca a las ${new Date(result.expires_at * 1000).toLocaleTimeString('es-ES')}. No se evalúa test automáticamente.`}>
       <div className="eda-controls"><label className="eda-field">Modelo seleccionado<select value={selected} disabled={busy || attempted} onChange={e => onSelected(e.target.value as ModelId)}><option value="" disabled>Elige un candidato</option>{result.models.map(m => <option key={m.model} value={m.model}>{name(m.model)}</option>)}</select></label><button className="primary" disabled={busy || attempted || !selected} onClick={onEvaluate}>Confirmar selección y consultar test una vez</button></div>
-      <Note>Se ajustará un Pipeline nuevo con todo train y se evaluará únicamente este candidato sobre el test reservado. Tras confirmar, no podrás repetir esta evaluación, incluso si falla o agota el tiempo.</Note>
+      <Note>Se ajustará un Pipeline nuevo con todo train y se evaluará únicamente este candidato sobre el test reservado. Tras confirmar, no podrás repetir esta evaluación, incluso si falla o agota el tiempo durante la ejecución. Si el servidor está ocupado y la rechaza, podrás reintentarla.</Note>
     </Panel>
   </>;
 }

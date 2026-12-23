@@ -4,7 +4,7 @@ import Papa from 'papaparse';
 import type { Dataset } from '../types/dataset';
 import type { ComparisonConfig } from '../types/comparison';
 import { profile } from './csv';
-import { comparisonMetrics, evaluateComparison, minimizeMetric, runComparison, validateComparison } from './comparisons';
+import { canRetryFinal, comparisonMetrics, evaluateComparison, rejectedBeforeTest, minimizeMetric, runComparison, runModelCV, validateComparison } from './comparisons';
 
 const rows = Array.from({ length: 30 }, (_, i) => [String(i), String(i % 2)]);
 const dataset: Dataset = { name: 'fixture.csv', bytes: 200, headers: ['x', 'target'], rows, columns: profile(['x', 'target'], rows), missing: 0, delimiter: ',' };
@@ -56,4 +56,29 @@ test('caducidad, consumo previo de test y timeout conservan mensajes del servido
     globalThis.fetch = async () => new Response(JSON.stringify({ detail }), { status });
     await assert.rejects(evaluateComparison('https://api.example', 'secret', 'logistic_regression', new AbortController().signal), new RegExp(detail));
   }
+});
+
+test('la evaluación final solo se puede reintentar si test no se consumió o el servidor lo comprobará', async () => {
+  const attempt = async (status: number) => {
+    globalThis.fetch = async () => new Response(JSON.stringify({ detail: 'x' }), { status });
+    return evaluateComparison('https://api.example', 's', 'logistic_regression', new AbortController().signal).then(() => null, (e: unknown) => e);
+  };
+  for (const status of [429, 408]) { const e = await attempt(status); assert.ok(canRetryFinal(e)); assert.ok(rejectedBeforeTest(e)); }
+  for (const status of [409, 410, 422, 500, 503, 504]) { const e = await attempt(status); assert.equal(canRetryFinal(e), false); assert.equal(rejectedBeforeTest(e), false); }
+  globalThis.fetch = async () => { throw new Error('network'); };
+  const lost = await evaluateComparison('https://api.example', 's', 'logistic_regression', new AbortController().signal).catch((e: unknown) => e);
+  assert.ok(canRetryFinal(lost)); assert.equal(rejectedBeforeTest(lost), false);
+});
+
+test('una CV nueva indica la sesión que sustituye y no envía el campo si no existe', async () => {
+  const sent: unknown[] = [];
+  globalThis.fetch = async (_url, options) => {
+    sent.push((options?.body as FormData).get('previous_token'));
+    return new Response(JSON.stringify({ api_version: '0.4.0', evaluation_scope: 'cross_validation', session_token: 't', models: [] }));
+  };
+  const signal = new AbortController().signal;
+  await runModelCV('https://api.example', dataset, config.experiment, signal);
+  await runModelCV('https://api.example', dataset, config.experiment, signal, 'old');
+  await runComparison('https://api.example', dataset, config, signal, 'old');
+  assert.deepEqual(sent, [null, 'old', 'old']);
 });
