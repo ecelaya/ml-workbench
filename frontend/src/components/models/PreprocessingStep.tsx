@@ -5,7 +5,7 @@ import { isMissing } from '../../lib/csv';
 import { Note, Panel } from '../eda/Shared';
 
 function OrdinalOrder({ values, confirmed, onConfirm }: { values: string[]; confirmed?: string[]; onConfirm: (order: string[]) => void }) {
-  const [draft, setDraft] = useState(() => confirmed ?? [...new Set(values.filter(value => !isMissing(value)))]);
+  const [draft, setDraft] = useState(() => confirmed ?? [...new Set(values.filter(value => !isMissing(value)).map(value => value.trim()))]);
   const [page, setPage] = useState(0);
   const pages = Math.max(1, Math.ceil(draft.length / 20));
   function move(index: number, delta: number) {

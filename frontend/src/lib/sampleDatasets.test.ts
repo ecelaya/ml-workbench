@@ -114,3 +114,15 @@ test('Penguins conserva cada ausencia original; NA solo se interpreta con config
   assert.deepEqual(personal.rows, [['NA', 'NULL', 'N/A']]);
   assert.equal(personal.missing, 0);
 });
+test('las filas formadas solo por separadores se conservan como ausentes; las líneas en blanco no son registros', async () => {
+  const read = async (text: string) => (await parseCsv(new File([text], 'p.csv'))).rows;
+  assert.deepEqual(await read('a,b,c\n1,2,3\n,,\n\n   \n4,5,6\n'), [['1', '2', '3'], ['', '', ''], ['4', '5', '6']]);
+  assert.deepEqual(await read('a;b\r\n1;2\r\n;\r\n'), [['1', '2'], ['', '']]);
+});
+test('en un CSV de una columna cada línea en blanco es un valor ausente', async () => {
+  const read = async (text: string) => parseCsv(new File([text], 'p.csv'));
+  assert.deepEqual((await read('a\n1\n\n""\n4\n')).rows, [['1'], [''], [''], ['4']]);
+  assert.deepEqual((await read('a\n1\n4')).rows, [['1'], ['4']]);
+  assert.deepEqual((await read('a\n1\n""\n')).rows, [['1'], ['']]);
+  assert.equal((await read('a\n1\n\n4\n')).columns[0]!.missing, 1);
+});

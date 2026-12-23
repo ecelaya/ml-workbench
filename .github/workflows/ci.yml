@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 6 * * 1' # Weekly, to learn about new advisories.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  backend:
+    name: backend (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: comparisons
+            tests: tests/test_comparison.py
+          - name: rest
+            tests: tests --ignore=tests/test_comparison.py
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      # Pytest itself loads scikit-learn, so API + child exceed the production budget.
+      ML_MEMORY_BUDGET_MIB: 2048
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pytest -q ${{ matrix.tests }}
+
+  # Separate job: a new advisory must be visible without hiding test results.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm audit --package-lock-only
+      - uses: actions/setup-python@v7
+        if: always()
+        with:
+          python-version: '3.12'
+      - if: always()
+        run: |
+          python -m pip install pip-audit
+          python -m pip_audit -r backend/requirements.txt

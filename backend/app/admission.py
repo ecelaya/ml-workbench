@@ -6,6 +6,7 @@ from starlette.responses import JSONResponse
 from starlette.formparsers import MultiPartException
 
 from . import config
+from .client_budget import client_budget, client_key
 from .permit import InstancePermit
 
 training_lock = InstancePermit()
@@ -24,9 +25,15 @@ class AdmissionMiddleware:
         protected = path in ('/api/experiments', '/api/experiments/cv', '/api/comparisons') or path.startswith('/api/comparisons/')
         if scope['type'] != 'http' or scope['method'] != 'POST' or not protected:
             return await self.app(scope, receive, send)
+        client = client_key(scope)
+        if wait := client_budget.wait_seconds(client):
+            minutes = -(-wait // 60)
+            return await JSONResponse({'detail': f'Has alcanzado el límite de uso compartido del servidor. Inténtalo de nuevo en {minutes} min.'},
+                                      status_code=429, headers={'Retry-After': str(wait)})(scope, receive, send)
         if not training_lock.acquire(blocking=False):
             return await JSONResponse({'detail': 'Ya hay una carga o entrenamiento en curso. Espera a que termine.'}, status_code=429)(scope, receive, send)
         started = False
+        admitted = time.monotonic()
         rejection = None
         try:
             headers = dict(scope['headers'])
@@ -37,10 +44,15 @@ class AdmissionMiddleware:
             if length > config.MAX_REQUEST_BYTES:
                 raise RequestLimit('La petición supera el tamaño máximo permitido.')
             received = 0
+            complete = False
             deadline = time.monotonic() + config.UPLOAD_TIMEOUT_SECONDS
 
             async def limited_receive():
-                nonlocal received, rejection
+                nonlocal received, rejection, complete
+                # The upload deadline ends with the body. Afterwards the only
+                # possible message is a disconnect, awaited while training.
+                if complete:
+                    return await receive()
                 try:
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
@@ -50,6 +62,7 @@ class AdmissionMiddleware:
                     rejection = 408
                     raise RequestLimit('La carga superó el tiempo máximo permitido.')
                 received += len(message.get('body', b''))
+                complete = message['type'] == 'http.disconnect' or not message.get('more_body', False)
                 if received > config.MAX_REQUEST_BYTES:
                     rejection = 413
                     raise RequestLimit('La petición supera el tamaño máximo permitido.')
@@ -71,4 +84,5 @@ class AdmissionMiddleware:
             if not started:
                 await JSONResponse({'detail': 'La petición superó el tiempo máximo permitido.'}, status_code=408)(scope, receive, send)
         finally:
+            client_budget.record(client, time.monotonic() - admitted)
             training_lock.release()

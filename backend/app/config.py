@@ -32,6 +32,12 @@ NUMERIC_THREADS = positive_int('ML_NUMERIC_THREADS', 1)
 SESSION_TTL_SECONDS = positive_int('ML_SESSION_TTL_SECONDS', 900)
 MAX_SESSIONS = positive_int('ML_MAX_SESSIONS', 3)
 SESSION_DISK_BYTES = positive_int('ML_SESSION_DISK_BYTES', 48 * 1024 * 1024)
+CLIENT_WINDOW_SECONDS = positive_int('ML_CLIENT_WINDOW_SECONDS', 600)
+CLIENT_MAX_JOBS = positive_int('ML_CLIENT_MAX_JOBS', 30)
+CLIENT_BUSY_SECONDS = positive_int('ML_CLIENT_BUSY_SECONDS', 360)
+# Header the platform overwrites with the real client address. Cloudflare does so
+# in front of every Render web service; X-Forwarded-For can be forged there.
+CLIENT_IP_HEADER = os.getenv('ML_CLIENT_IP_HEADER', 'cf-connecting-ip' if os.getenv('RENDER') else '').strip().lower()
 
 # Set before importing NumPy/scikit-learn; propagate to the worker process.
 for name in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS',

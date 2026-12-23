@@ -6,7 +6,7 @@ La sección Comparaciones añade CV sobre train y una evaluación final de uso �
 
 La configuración de recursos y el despliegue actual en Render se documentan en [RESOURCES.md](RESOURCES.md). Incluye admisión previa al multipart, ejecución aislada cancelable, timeout real, presupuesto RSS orientativo y límites configurables. Esta sección sustituye las restricciones de ejecución originales descritas más abajo.
 
-Backend sin estado para un experimento supervisado por petición. El EDA continúa en el navegador. **Solo al pulsar Entrenar** se envía el dataset completo y la configuración a `/api/experiments`.
+Backend sin estado para un experimento supervisado por petición. El EDA continúa en el navegador. **Solo al pulsar Entrenar** se envían todas las filas, con el objetivo y los predictores activos, y la configuración a `/api/experiments`.
 
 ## Windows y VS Code
 
@@ -63,7 +63,7 @@ app/evaluation.py     # Predicciones y métricas exclusivamente sobre test
 tests/                # API, seis ejemplos completos y controles de fuga
 ```
 
-`POST /api/experiments` recibe `multipart/form-data` con `file` (CSV UTF-8 de separador coma) y `config` (JSON). El frontend serializa **todas las filas procesadas**, no una página ni una muestra de un gráfico, con Papa Parse, conservando las cadenas originales y escapando comillas/saltos de línea. Los `NA` de Penguins ya se han normalizado por la configuración explícita de carga del ejemplo; `NA`/`NULL` de archivos propios permanecen como texto. El backend lee inicialmente cadenas para no perder ceros a la izquierda ni convertir códigos categóricos en medidas; convierte a número solo las columnas de rol numérico y el objetivo de regresión.
+`POST /api/experiments` recibe `multipart/form-data` con `file` (CSV UTF-8 de separador coma) y `config` (JSON). El frontend serializa **todas las filas procesadas**, solo con el objetivo y los predictores activos (los excluidos en preprocesamiento pueden faltar en el CSV), no una página ni una muestra de un gráfico, con Papa Parse, conservando las cadenas originales y escapando comillas/saltos de línea. Los `NA` de Penguins ya se han normalizado por la configuración explícita de carga del ejemplo; `NA`/`NULL` de archivos propios permanecen como texto. El backend lee inicialmente cadenas para no perder ceros a la izquierda ni convertir códigos categóricos en medidas; convierte a número solo las columnas de rol numérico y el objetivo de regresión.
 
 Campos principales del JSON (el frontend los construye sin intervención manual):
 
@@ -82,6 +82,8 @@ Campos principales del JSON (el frontend los construye sin intervención manual)
 ```
 
 Identificadores: excluidos inicialmente; el usuario puede seleccionarlos explícitamente y se codifican como categorías. Nominales y ordinales utilizan OneHotEncoder, sin imponer distancias ordinales. El objetivo nunca puede ser predictor. Para Titanic completo se sugieren excluir `boat` y `body` por ser posteriores al desenlace, además de revisar IDs y códigos de alta cardinalidad. La API no puede detectar por sí sola toda fuga semántica o temporal.
+
+El backend recorta los espacios exteriores de cada celda, de la clase positiva y del orden ordinal, igual que el EDA: `a, b` y `a,b` son equivalentes.
 
 ## Ejecución y rigor
 
@@ -150,4 +152,4 @@ En este checkout puedes usar el entorno aislado ya validado, desde la raíz:
 
 ## Límites del MVP
 
-No hay persistencia, autenticación, AutoML, cola de trabajos, optimización, inferencia sobre archivos nuevos ni descarga de modelos. Se admite una carga/ejecución por instancia antes del multipart, con bloqueo local del SO; las demás reciben HTTP 429. El trabajo se ejecuta en un hijo terminable con un plazo inicial de 60 segundos, además de controles de complejidad y supervisión RSS en Linux. Abortar la espera en el navegador no garantiza cancelar el trabajo remoto, que sigue sujeto a esos controles. No se conservan DataFrames ni pipelines globales. Los archivos temporales se cierran y eliminan al terminar. No se envían datos hasta solicitar entrenamiento. Los límites reales y las reservas sobre memoria están en [RESOURCES.md](RESOURCES.md).
+No hay persistencia, autenticación, AutoML, cola de trabajos, optimización, inferencia sobre archivos nuevos ni descarga de modelos. Se admite una carga/ejecución por instancia antes del multipart, con bloqueo local del SO; las demás reciben HTTP 429. El trabajo se ejecuta en un hijo terminable con un plazo inicial de 60 segundos, además de controles de complejidad y supervisión RSS en Linux. Si el cliente se desconecta, el hijo se detiene y se libera el permiso; un proxy que no propague la desconexión puede impedirlo, y entonces siguen aplicándose esos controles. No se conservan DataFrames ni pipelines globales. Los archivos temporales se cierran y eliminan al terminar. No se envían datos hasta solicitar entrenamiento. Los límites reales y las reservas sobre memoria están en [RESOURCES.md](RESOURCES.md).

@@ -2,7 +2,7 @@ from typing import Literal
 
 from .config import MAX_COLUMNS, MAX_CATEGORIES
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Role = Literal['Numérica', 'Categórica nominal', 'Categórica ordinal', 'Identificador']
 Task = Literal['classification', 'regression']
@@ -17,6 +17,11 @@ class VariablePreprocessing(BaseModel):
     scaling: Literal['standard', 'minmax', 'none'] | None = None
     categorical_imputation: Literal['most_frequent', 'constant'] | None = None
     ordinal_categories: list[str] | None = Field(default=None, min_length=1, max_length=MAX_CATEGORIES)
+
+    @field_validator('ordinal_categories')
+    @classmethod
+    def trim_order(cls, value):
+        return None if value is None else [category.strip() for category in value]
 
     @model_validator(mode='after')
     def unique_order(self):
@@ -47,6 +52,11 @@ class ExperimentConfig(BaseModel):
     preprocessing: PreprocessingConfig = Field(default_factory=PreprocessingConfig)
     positive_class: str | None = Field(default=None, max_length=1000)
     target_units: str | None = Field(default=None, max_length=100)
+
+    @field_validator('positive_class')
+    @classmethod
+    def trim_positive_class(cls, value):
+        return None if value is None else value.strip()
 
     def active_predictors(self):
         return [name for name in self.predictors if not self.preprocessing.variables.get(name) or self.preprocessing.variables[name].encoding != 'exclude']

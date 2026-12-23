@@ -60,7 +60,8 @@ def read_csv_stream(stream) -> pd.DataFrame:
                 raise DataError('El CSV supera el presupuesto de celdas. Reduce filas o columnas.')
             # Preserve numeric-looking categorical codes and identifiers as text.
             # NA/NULL are literal values, as in the browser's default policy.
-            rows.append([np.nan if not cell.strip() else cell for cell in row])
+            # Surrounding whitespace is never significant, exactly as in the EDA.
+            rows.append([cell.strip() or np.nan for cell in row])
     except (UnicodeError, csv.Error, StopIteration) as exc:
         raise DataError('CSV inválido. Utiliza UTF-8, cabecera y filas regulares.') from exc
     if not rows:
@@ -77,7 +78,8 @@ class PreparedData:
 
 
 def prepare_data(frame: pd.DataFrame, config: ExperimentConfig) -> PreparedData:
-    if any(name not in frame for name in [config.target, *config.predictors]):
+    # Predictors excluded in preprocessing are never read, so clients may omit them.
+    if any(name not in frame for name in [config.target, *config.active_predictors()]):
         raise DataError('El objetivo o algún predictor no existe en el CSV.')
     target = frame[config.target]
     keep = target.notna()

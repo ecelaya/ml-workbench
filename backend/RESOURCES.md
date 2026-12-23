@@ -37,8 +37,14 @@ No utilices `--reload` en producción. Configura `CORS_ORIGINS` con los orígene
 | `ML_TREE_MAX_LEAVES` | 256 | Hojas máximas por árbol. Puede cambiar las métricas respecto a los árboles antes ilimitados. |
 | `ML_LOGISTIC_MAX_ITER` | 1000 | Iteraciones máximas de regresión logística; no sustituye al timeout. |
 | `ML_NUMERIC_THREADS` | 1 | Se propaga antes de importar bibliotecas científicas a OMP_NUM_THREADS, OPENBLAS_NUM_THREADS, MKL_NUM_THREADS, NUMEXPR_NUM_THREADS, VECLIB_MAXIMUM_THREADS y BLIS_NUM_THREADS. Sobrescribe sus valores heredados. |
+| `ML_CLIENT_WINDOW_SECONDS` | 600 | Ventana móvil de los dos límites por cliente siguientes. |
+| `ML_CLIENT_MAX_JOBS` | 30 | Operaciones admitidas por cliente en la ventana. Los rechazos por servidor ocupado no cuentan. |
+| `ML_CLIENT_BUSY_SECONDS` | 360 | Segundos de ocupación del permiso por cliente en la ventana, incluida la carga. |
+| `ML_CLIENT_IP_HEADER` | `cf-connecting-ip` en Render; vacío fuera | Cabecera que la plataforma sobrescribe con la IP real. No uses `X-Forwarded-For`: el cliente puede falsificarla. |
 
 Los límites se combinan: cumplir 100000 filas y 200 columnas por separado no permite superar el presupuesto de celdas. Los mínimos metodológicos existentes (10 observaciones utilizables, dos clases y tamaño mínimo de test) se conservan. Las señales de alta cardinalidad por encima de 50 categorías, columnas constantes y posible fuga siguen siendo avisos, no garantías de recursos.
+
+Los límites por cliente responden **429** con `Retry-After` antes de leer el cuerpo. Viven en memoria y se pierden al reiniciar. IPv6 se agrupa por /64; usuarios tras una misma IP comparten límite. Render define `RENDER`, y su [guía de PocketBase](https://render.com/articles/host-pocketbase-on-render) indica que Cloudflare sobrescribe `CF-Connecting-IP` en cada petición. Si hay `X-Forwarded-For` y no hay cabecera configurada, no se aplica el límite (se avisa en el registro) para no bloquear a todos como si fueran un solo cliente. No sustituye a la autenticación ni protege de abuso distribuido.
 
 ## Admisión y ejecución
 
@@ -48,7 +54,7 @@ El permiso combina un mutex y un bloqueo de archivo del SO en el directorio temp
 
 El CSV se copia en bloques de 64 KiB a un directorio temporal privado. El parser multipart puede haber usado su propio archivo temporal: existe duplicación temporal en disco, pero la API no crea un `bytes` completo del CSV ni importa NumPy/pandas/scikit-learn. El hijo lee el CSV desde el archivo en streaming, sin una copia adicional completa del texto decodificado; aún acumula las celdas para el DataFrame. Se liberan referencias al frame original y a los datos previos al split antes del fit. Se conserva One-Hot disperso y `n_jobs=1` en estimadores que admiten esa opción.
 
-`execution.py` inicia un intérprete independiente con el mismo Python que FastAPI. No utiliza fork ni depende de heredar el estado del servidor. Al vencer el plazo, exceder la RSS observada o cancelarse la tarea del servidor, **mata y espera al hijo** antes de liberar el permiso. En Linux el hijo configura además SIGKILL al morir su padre. Después se borran los temporales. No existe persistencia de datasets ni modelos. Un abandono del navegador no garantiza cancelar la tarea del servidor: en ese caso sigue protegido por el plazo y la supervisión.
+`execution.py` inicia un intérprete independiente con el mismo Python que FastAPI. No utiliza fork ni depende de heredar el estado del servidor. Al vencer el plazo, exceder la RSS observada o cancelarse la tarea del servidor, **mata y espera al hijo** antes de liberar el permiso. En Linux el hijo configura además SIGKILL al morir su padre. Después se borran los temporales. No existe persistencia de datasets ni modelos. Si el cliente se desconecta con el cuerpo ya recibido, `while_connected` cancela el trabajo del mismo modo. Depende de que el proxy propague la desconexión; si no lo hace, el trabajo sigue hasta terminar o agotar su plazo. Cancelar una evaluación final consume el intento.
 
 | Situación | HTTP |
 |---|---:|

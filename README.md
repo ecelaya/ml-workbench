@@ -4,7 +4,7 @@
 
 **Comparaciones:** validación cruzada secuencial de 2–3 modelos sobre train, ranking por una métrica compatible y evaluación final opcional de un único candidato sobre test reservado. Reutiliza el asistente y los gráficos de Modelos. Consulta [el contrato y las decisiones metodológicas](backend/COMPARISONS.md) y [los límites de Render Free](backend/RESOURCES.md). Las sesiones de comparación caducan y se pierden al reiniciar el backend.
 
-Aplicación para explorar datasets CSV localmente. React, TypeScript estricto, Vite, Tailwind CSS y Recharts. El EDA funciona localmente sin backend. La sección Modelos conecta opcionalmente con FastAPI y scikit-learn: solo al pulsar Entrenar se envía el dataset completo al backend configurado. No requiere cuentas ni base de datos y no guarda datasets o modelos permanentemente.
+Aplicación para explorar datasets CSV localmente. React, TypeScript estricto, Vite, Tailwind CSS y Recharts. El EDA funciona localmente sin backend. La sección Modelos conecta opcionalmente con FastAPI y scikit-learn: solo al pulsar Entrenar se envían al backend configurado todas las filas, con el objetivo y los predictores utilizados. No requiere cuentas ni base de datos y no guarda datasets o modelos permanentemente.
 
 ## Estructura
 
@@ -45,7 +45,7 @@ El preprocesamiento se construye con ColumnTransformer y Pipeline: primero se ha
 
 Para iniciar FastAPI, crear el entorno Python en Windows y conectar Vite mediante **VITE_API_URL**, consulta [backend/README.md](backend/README.md). El archivo [frontend/.env.example](frontend/.env.example) contiene la configuración de desarrollo sin credenciales. No hay dirección local fija de respaldo en el código. Si no configuras la API, el asistente explica cómo hacerlo y mantiene deshabilitado el envío. Si la API está detenida, se informa al intentar entrenar; el EDA local no depende de ella.
 
-El dataset completo se serializa como CSV y la configuración como JSON en una petición multipart, solo al pulsar **Entrenar**. Se mantienen los mismos límites de carga y se verifican de nuevo en el servidor. No se transmiten páginas aisladas ni muestras de visualización. No hay autenticación, persistencia, AutoML, cola de trabajos ni descarga de modelos. Desarrollo local: un entrenamiento simultáneo por proceso. Las instrucciones y pruebas contra fuga de información se detallan en el README del backend.
+Todas las filas, solo con el objetivo y los predictores utilizados, se serializan como CSV y la configuración como JSON en una petición multipart, solo al pulsar **Entrenar**. Se mantienen los mismos límites de carga y se verifican de nuevo en el servidor. No se transmiten páginas aisladas ni muestras de visualización. No hay autenticación, persistencia, AutoML, cola de trabajos ni descarga de modelos. Desarrollo local: un entrenamiento simultáneo por proceso. Las instrucciones y pruebas contra fuga de información se detallan en el README del backend.
 
 ## Revisión del ML guiado (v0.3.1)
 
@@ -71,7 +71,7 @@ Las pruebas verifican los seis archivos íntegros, sus huellas y dimensiones, lo
 
 ### Archivos propios
 
-Carga o arrastra un `.csv` UTF-8 con una cabecera y al menos una fila. Papa Parse detecta el separador (incluidos coma, punto y coma y tabulador), interpreta comillas, campos con separadores y saltos de línea entrecomillados. Las líneas completamente vacías se ignoran. Se rechazan cabeceras vacías o duplicadas, filas con distinto número de campos y errores de sintaxis; no se muestran resultados parciales. Una carga fallida conserva el dataset previo.
+Carga o arrastra un `.csv` UTF-8 con una cabecera y al menos una fila. Papa Parse detecta el separador (incluidos coma, punto y coma y tabulador), interpreta comillas, campos con separadores y saltos de línea entrecomillados. Las líneas en blanco se ignoran, salvo en archivos de una sola columna, donde representan un valor ausente. Las filas formadas solo por separadores (`,,`) se conservan como registros con todos sus valores ausentes. Se rechazan cabeceras vacías o duplicadas, filas con distinto número de campos y errores de sintaxis; no se muestran resultados parciales. Una carga fallida conserva el dataset previo.
 
 Límites: 10 MiB, 100.000 filas de datos y 200 columnas. Papa Parse lee por fragmentos en un Web Worker; el perfil se calcula sobre todas las filas en el hilo principal. Estos límites acotan el consumo, aunque los datasets densos pueden tardar unos segundos. Se mantiene un solo dataset en memoria. El botón × lo elimina.
 
@@ -113,7 +113,7 @@ El diagnóstico por fila utiliza todos los registros procesados que la aplicaci�
 
 La distribución usa intervalos excluyentes: 0 %, (0,10], (10,20], (20,40], (40,60], (60,80] y (80,100]. Cada intervalo muestra número de filas y porcentaje sobre todos los registros procesados. El umbral parte de 40 % y aplica «estrictamente mayor», sin redondeo previo. La tabla filtra todos los registros y pagina de 20 en 20. La descarga CSV incluye todas las filas filtradas, todas las columnas originales y su contenido; no incluye las métricas añadidas en pantalla. Se genera localmente con Papa Parse, conservando el separador detectado y escapando comillas y saltos de línea. No se eliminan ni transforman registros.
 
-Solo se consideran ausentes campos vacíos o con espacios, reutilizando `isMissing`; `NA`, `NULL` y `N/A` siguen siendo texto. El lector ya omite líneas completamente vacías, por lo que el diagnóstico se refiere a los registros procesados, no a líneas físicas descartadas durante la lectura. No se necesita relectura del archivo: todos los registros aceptados se almacenan en memoria dentro de los límites de carga.
+Solo se consideran ausentes campos vacíos o con espacios, reutilizando `isMissing`; `NA`, `NULL` y `N/A` siguen siendo texto. El lector omite las líneas en blanco (véase la excepción de una columna en Archivos propios), por lo que el diagnóstico se refiere a los registros procesados, no a líneas físicas descartadas durante la lectura. No se necesita relectura del archivo: todos los registros aceptados se almacenan en memoria dentro de los límites de carga.
 
 ## Desplegar en Vercel
 
