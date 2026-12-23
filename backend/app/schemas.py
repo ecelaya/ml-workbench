@@ -52,6 +52,7 @@ class ExperimentConfig(BaseModel):
     preprocessing: PreprocessingConfig = Field(default_factory=PreprocessingConfig)
     positive_class: str | None = Field(default=None, max_length=1000)
     target_units: str | None = Field(default=None, max_length=100)
+    class_weight: Literal['balanced'] | None = None
 
     @field_validator('positive_class')
     @classmethod
@@ -71,6 +72,8 @@ class ExperimentConfig(BaseModel):
             raise ValueError('Falta el rol de alguna variable seleccionada.')
         if self.model not in (CLASSIFIERS if self.task == 'classification' else REGRESSORS):
             raise ValueError('El modelo no es compatible con el tipo de problema.')
+        if self.class_weight and self.task != 'classification':
+            raise ValueError('La ponderación de clases solo se aplica a clasificación.')
         for name, settings in self.preprocessing.variables.items():
             if name not in self.roles:
                 raise ValueError(f'La configuración de «{name}» no corresponde a una variable conocida.')

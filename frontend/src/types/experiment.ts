@@ -20,6 +20,8 @@ export interface ExperimentConfig {
   preprocessing: PreprocessingConfig;
   positive_class?: string | null;
   target_units?: string | null;
+  /** Sent only when active, so older backends keep accepting the default. */
+  class_weight?: 'balanced' | null;
 }
 export interface PipelineSummary {
   original_predictors: string[]; used_predictors: string[];

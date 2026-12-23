@@ -5,6 +5,7 @@ import { formatMetric, METRIC_INFO } from './modelResults';
 
 /** Orientative signal: the largest class is at least four times the smallest. */
 export const IMBALANCE_RATIO = 4;
+export const CLASS_WEIGHT_NOTE = 'Ajustado dando más peso a las clases minoritarias. Es normal que accuracy quede por debajo de la referencia: revisa F1 macro y el recall por clase. Las probabilidades no reflejan la frecuencia real de las clases.';
 export function classBalance(counts: ReadonlyMap<string, number>) {
   const sorted = [...counts].sort((a, b) => b[1] - a[1]);
   if (sorted.length < 2) return null;

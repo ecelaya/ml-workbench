@@ -20,12 +20,13 @@ from .validation import DataError, DataSplit, prepare_data, read_csv_bytes, read
 
 
 def estimator(config: ExperimentConfig):
-    seed = config.seed
+    # 'balanced' weights are computed by fit, so they only see the rows being fitted.
+    seed, weight = config.seed, config.class_weight
     tree_limits = {'max_depth': limits.TREE_MAX_DEPTH, 'max_leaf_nodes': limits.TREE_MAX_LEAVES}
     return {
-        'logistic_regression': lambda: LogisticRegression(max_iter=limits.LOGISTIC_MAX_ITER, n_jobs=1, random_state=seed),
-        'decision_tree_classifier': lambda: DecisionTreeClassifier(random_state=seed, **tree_limits),
-        'random_forest_classifier': lambda: RandomForestClassifier(n_estimators=limits.FOREST_TREES, random_state=seed, n_jobs=1, **tree_limits),
+        'logistic_regression': lambda: LogisticRegression(max_iter=limits.LOGISTIC_MAX_ITER, n_jobs=1, random_state=seed, class_weight=weight),
+        'decision_tree_classifier': lambda: DecisionTreeClassifier(random_state=seed, class_weight=weight, **tree_limits),
+        'random_forest_classifier': lambda: RandomForestClassifier(n_estimators=limits.FOREST_TREES, random_state=seed, n_jobs=1, class_weight=weight, **tree_limits),
         'linear_regression': lambda: LinearRegression(n_jobs=1),
         'decision_tree_regressor': lambda: DecisionTreeRegressor(random_state=seed, **tree_limits),
         'random_forest_regressor': lambda: RandomForestRegressor(n_estimators=limits.FOREST_TREES, random_state=seed, n_jobs=1, **tree_limits),
