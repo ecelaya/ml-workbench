@@ -107,7 +107,6 @@ Todos los P0 (cupo de sesiones de CV, pérdida del resultado final, reintento tr
 ## P2: calidad
 
 - [ ] Accesibilidad: en el EDA, 85 de 120 textos miden menos de 12 px y 69 tienen contraste inferior a 4,5:1. Las pestañas no responden a las flechas.
-- [ ] Documentación: falta `frontend/.env.example`, enlazado desde los README; hay caracteres `?` en lugar de tildes al final de `README.md`; el README dice que no hay cross-validation (sección v0.3.1), pero sí la hay.
 - [ ] Sin tests de componentes o de extremo a extremo.
 - [ ] `ModelsWorkbench` se monta dos veces y recalcula `targetSummary` sobre todas las filas en cada render, incluso inactivo. Memoizar.
 - [ ] Starlette marca como obsoleto usar `httpx` en `TestClient`; recomienda `httpx2`.

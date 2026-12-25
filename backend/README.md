@@ -4,9 +4,17 @@ Modelos ofrece CV de tres folds por defecto o entrenamiento train/test simple co
 
 La sección Comparaciones añade CV sobre train y una evaluación final de uso único con test reservado. El contrato, las sesiones efímeras y sus limitaciones están en [COMPARISONS.md](COMPARISONS.md). El entrenamiento individual mantiene su contrato v0.3.1.
 
-La configuración de recursos y el despliegue actual en Render se documentan en [RESOURCES.md](RESOURCES.md). Incluye admisión previa al multipart, ejecución aislada cancelable, timeout real, presupuesto RSS orientativo y límites configurables. Esta sección sustituye las restricciones de ejecución originales descritas más abajo.
+La configuración de recursos y el despliegue actual en Render se documentan en [RESOURCES.md](RESOURCES.md). Incluye admisión previa al multipart, ejecución aislada cancelable, timeout real, presupuesto RSS orientativo y límites configurables.
 
-Backend sin estado para un experimento supervisado por petición. El EDA continúa en el navegador. **Solo al pulsar Entrenar** se envían todas las filas, con el objetivo y los predictores activos, y la configuración a `/api/experiments`.
+Sin base de datos ni cuentas. El EDA se hace en el navegador. **Solo al pulsar Entrenar o Ejecutar comparación CV** se envían todas las filas, con el objetivo y los predictores activos, y la configuración.
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /health` | Estado y versión de la API |
+| `POST /api/experiments` | Entrena un modelo con train/test simple |
+| `POST /api/experiments/cv` | Valida un modelo con CV y reserva test |
+| `POST /api/comparisons` | Compara dos o tres modelos con CV y reserva test |
+| `POST /api/comparisons/evaluate` | Evalúa una sola vez el modelo elegido sobre test |
 
 ## Windows y VS Code
 
@@ -16,7 +24,7 @@ En una terminal PowerShell de VS Code, desde la raíz:
 
 ```powershell
 cd backend
-py -3.11 -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements-dev.txt
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
@@ -29,20 +37,19 @@ Si la política de PowerShell bloquea `Activate.ps1`, no necesitas cambiarla. Ej
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Para instalar solo las dependencias de ejecución usa `requirements.txt`. En VS Code selecciona **Python: Select Interpreter** → `backend/.venv/Scripts/python.exe`. `.venv/` se ignora en Git. Si el agente ha preparado un runtime portátil en `.tools/` para validar, también queda fuera de Git: el proyecto no depende de esa ruta ni de su instalación.
+Para instalar solo las dependencias de ejecución usa `requirements.txt`. En VS Code selecciona **Python: Select Interpreter** → `backend/.venv/Scripts/python.exe`. `.venv/` se ignora en Git.
 
-En otra terminal, desde la raíz:
-
-```powershell
-Copy-Item frontend/.env.example frontend/.env.local
-npm.cmd install
-npm.cmd run dev
-```
-
-`frontend/.env.local` debe contener:
+Para conectar el frontend, crea `frontend/.env.local` con esta línea:
 
 ```dotenv
 VITE_API_URL=http://127.0.0.1:8000
+```
+
+Después, en otra terminal, desde la raíz:
+
+```powershell
+npm.cmd ci
+npm.cmd run dev
 ```
 
 Vite lee esa variable al iniciar o compilar. Reinícialo tras modificarla. Sin la variable, Modelos muestra instrucciones y deshabilita el envío; el EDA y el build para Vercel siguen funcionando. No hay URL local de respaldo en el código de producción. Con la URL configurada pero FastAPI detenido, el intento de entrenamiento muestra un error de conexión recuperable.
@@ -54,12 +61,22 @@ En Linux/macOS: `python3.12 -m venv .venv`, `source .venv/bin/activate`, y los m
 ## Módulos y contrato
 
 ```text
-app/main.py           # FastAPI, CORS, tamaño de archivo, errores y concurrencia
+app/main.py           # Rutas, CORS y errores
+app/admission.py      # Control previo a leer el cuerpo de la petición
+app/permit.py         # Permiso para un solo trabajo a la vez
+app/client_budget.py  # Límite de uso por cliente
+app/config.py         # Límites configurables
 app/schemas.py        # Configuración Pydantic y compatibilidad tarea/modelo
+app/execution.py      # Proceso hijo: plazo, memoria y cancelación
+app/worker.py         # Punto de entrada del proceso hijo
 app/validation.py     # CSV, tipos por rol, objetivos válidos y split
 app/preprocessing.py  # Construcción de ColumnTransformer (sin fit)
 app/training.py       # Estimadores y Pipeline.fit exclusivamente con train
-app/evaluation.py     # Predicciones y métricas exclusivamente sobre test
+app/comparison.py     # Validación cruzada
+app/sessions.py       # Sesiones temporales con test reservado
+app/evaluation.py     # Predicciones y métricas
+app/baseline.py       # Modelo de referencia que ignora los predictores
+app/errors.py         # Errores para el usuario
 tests/                # API, seis ejemplos completos y controles de fuga
 ```
 
@@ -121,9 +138,9 @@ Con FastAPI ya iniciado, también puedes ejecutar desde la raíz la validación 
 .\node_modules\.bin\tsx.cmd frontend/scripts/validate-ml-api.ts http://127.0.0.1:8000
 ```
 
-Durante la validación de v0.3 se comprobó ese flujo con todas las filas y la configuración inicial del asistente de cada ejemplo. Es una prueba de integración de datos y HTTP, no una revisión visual del navegador.
+Entrena un modelo con cada ejemplo, con todas las filas y la configuración inicial del asistente. Comprueba los datos y la comunicación HTTP, no la interfaz.
 
-## Revisión metodológica v0.3.1
+## Detalles metodológicos
 
 - El asistente exige elegir explícitamente la clase positiva en binaria. La API acepta positive_class; clientes antiguos que no lo envían reciben una elección lexicográfica documentada y un aviso, nunca una suposición de que 1 es siempre positivo. No se optimizan umbrales con test. Un valor no observado o una clase positiva en multiclase se rechazan.
 - target_units es metadato opcional de presentación: no reescala el objetivo. La interfaz muestra accuracy con dos decimales porcentuales y el resto de métricas con cuatro, sin cambiar los valores internos ni la respuesta. Las no definidas/no aplicables se ocultan con sus avisos. Sensibilidad/especificidad se dejan sin definir si test no contiene el estado real correspondiente.
@@ -133,23 +150,12 @@ Durante la validación de v0.3 se comprobó ese flujo con todas las filas y la c
 - Las señales de información posterior al evento son avisos orientativos, no bloqueos por nombre. Los identificadores siguen excluidos por defecto, con selección manual y aviso.
 - La matriz se representa como mapa de calor absoluto o por fila real; se pagina por clases si son numerosas, conservando los denominadores de la matriz completa. Las tarjetas resumen ya no necesitan desplazamiento horizontal. Los gráficos de regresión usan dominios comparables y diagonal y=x; los residuos incluyen referencia y=0. Las métricas siguen usando todo test.
 
-### Origen y corrección del aviso de SciPy
+## Versiones
 
-La instalación anterior fijaba scikit-learn 1.6.1, cuyo LogisticRegression pasaba iprint a L-BFGS-B; SciPy reciente lo marca como obsoleto junto con disp. No era una opción enviada por la aplicación. Se actualiza a scikit-learn 1.7.2 y se fija SciPy 1.17.1: el [código oficial de LogisticRegression 1.7.2](https://github.com/scikit-learn/scikit-learn/blob/1.7.2/sklearn/linear_model/_logistic.py) utiliza el helper de compatibilidad para estas opciones. La prueba ejecuta realmente L-BFGS-B y comprueba que no emite disp/iprint; otra prueba inyecta un aviso y exige que permanezca visible. No se añade ningún filtro indiscriminado ni se modifica site-packages.
+Las dependencias están fijadas en `requirements.txt`. Tras cambiarlas, reinstálalas y reinicia Uvicorn.
 
-Tras cambiar requirements, reinstala las dependencias y reinicia Uvicorn. Frontend y backend deben ser v0.3.1; el cliente detecta una API anterior y pide actualizar, en lugar de mostrar una respuesta incompatible.
+El cliente comprueba la versión de cada respuesta (`api_version`): `0.3.1` en los experimentos individuales y la evaluación final, y `0.4.0` en la validación cruzada. Si no coincide, pide actualizar el backend.
 
-### Entorno de validación
-
-El backend/.venv encontrado en esta revisión referencia un Python 3.11 que ya no existe. No se ha borrado ni sobrescrito. Las pruebas se han ejecutado con un entorno aislado ignorado por Git en .tools/ml-v031, basado en Python 3.12. Para restaurar tu entorno habitual, crea uno nuevo con un Python instalado (por ejemplo, py -3.12 -m venv .venv-v031 desde backend), instala requirements-dev.txt y selecciona ese intérprete en VS Code. Una venv no se repara modificando solo requirements si falta su intérprete base.
-
-En este checkout puedes usar el entorno aislado ya validado, desde la raíz:
-
-```powershell
-.\.tools\ml-v031\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
-.\.tools\ml-v031\Scripts\python.exe -m pytest -c backend/pytest.ini -q backend/tests
-```
-
-## Límites del MVP
+## Límites
 
 No hay persistencia, autenticación, AutoML, cola de trabajos, optimización, inferencia sobre archivos nuevos ni descarga de modelos. Se admite una carga/ejecución por instancia antes del multipart, con bloqueo local del SO; las demás reciben HTTP 429. El trabajo se ejecuta en un hijo terminable con un plazo inicial de 60 segundos, además de controles de complejidad y supervisión RSS en Linux. Si el cliente se desconecta, el hijo se detiene y se libera el permiso; un proxy que no propague la desconexión puede impedirlo, y entonces siguen aplicándose esos controles. No se conservan DataFrames ni pipelines globales. Los archivos temporales se cierran y eliminan al terminar. No se envían datos hasta solicitar entrenamiento. Los límites reales y las reservas sobre memoria están en [RESOURCES.md](RESOURCES.md).

@@ -46,47 +46,14 @@ La exploración no envía tus datos a ningún sitio. Al pulsar **Entrenar** o **
 
 Cada entrenamiento se ejecuta en un proceso aparte, que se detiene si agota el tiempo o si el usuario se desconecta. GitHub Actions comprueba tipos, tests y build en cada cambio, y revisa las vulnerabilidades conocidas de las dependencias.
 
-## Ejecutar en local
-
-Hace falta Node.js 22.12 o superior. En PowerShell, si los scripts están bloqueados, usa `npm.cmd` en lugar de `npm`.
-
-```sh
-npm ci
-npm run dev
-```
-
-Abre <http://127.0.0.1:5173>. Con esto ya funciona la exploración. Para entrenar modelos necesitas también el backend, con Python 3.12. En otra terminal de PowerShell:
-
-```powershell
-cd backend
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000 --reload
-```
-
-Crea el archivo `frontend/.env.local` con esta línea y reinicia el frontend:
-
-```dotenv
-VITE_API_URL=http://127.0.0.1:8000
-```
-
-Para comprobar los cambios:
-
-```sh
-npm run typecheck
-npm test
-npm run build
-```
-
-Los tests del backend se ejecutan desde `backend/` con `.\.venv\Scripts\python.exe -m pytest -q` y tardan unos minutos.
-
 ## Más detalle
 
 - [Carga y exploración de datos](docs/exploracion.md): reglas del CSV, roles, estadísticos y valores ausentes.
 - [API y entrenamiento](backend/README.md)
 - [Comparaciones con validación cruzada](backend/COMPARISONS.md)
 - [Generalización](backend/GENERALIZATION.md)
-- [Recursos y despliegue](backend/RESOURCES.md)
+- [Recursos del servidor](backend/RESOURCES.md)
+- [Arrancar en local y desplegar](DESPLIEGUE.md)
 - [Fuentes y licencias de los datasets](frontend/public/datasets/SOURCES.md)
 
 ## Derechos
